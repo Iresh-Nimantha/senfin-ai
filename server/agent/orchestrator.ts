@@ -1,0 +1,730 @@
+import crypto from 'node:crypto';
+import {
+  AIMessage,
+  AIMessageChunk,
+  HumanMessage,
+  SystemMessage,
+  ToolMessage,
+  type BaseMessage,
+} from '@langchain/core/messages';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { AgentToolDefinition } from '../../src/lib/chat/types';
+import type { GenerativeUiBlock } from '../../src/lib/generative-ui/schemas';
+import { mapUiStageToDbStage } from '../../src/lib/onboarding/stage-mapping';
+import type { ChatRequestPayload } from '../../src/lib/validation/schemas';
+import { getServerConfig } from '../config/env';
+import {
+  buildAgentContextBundle,
+  formatModelContextBlock,
+} from './context-builder';
+import { persistConversationTurn } from './conversation-service';
+import {
+  computeContextBudget,
+  selectLinesWithinTokenBudget,
+  trimHistoryToTokenBudget,
+  trimTextToTokenBudget,
+} from '../memory/context-budget';
+import {
+  generateStructuredConversationSummary,
+  getLatestConversationSummary,
+  saveConversationSummary,
+  shouldTriggerIncrementalSummary,
+} from '../memory/conversation-summary';
+import { runPostTurnMemoryExtraction } from '../memory/memory-extraction';
+import { loadUserPreferences } from '../memory/memory-privacy';
+import { retrieveAuthorizedUserMemories } from '../memory/memory-retrieval';
+import { buildPersonalizationProfile } from '../memory/personalization';
+import { revalidatePendingTask } from '../memory/task-continuity';
+import { buildWorkingMemorySnapshot } from '../memory/working-memory';
+import { routeAgentIntent } from './intent-router';
+import { classifyProviderError, createGroqChatModel } from './model-provider';
+import { recordAgentExecutionEvent } from './observability';
+import { buildSenfinSystemPrompt, SENFIN_PERSONA_VERSION } from './persona';
+import type {
+  AgentResponseContract,
+  AgentStreamEvent,
+  PublicToolActivityEvent,
+  SourceReference,
+} from './response-schema';
+import { sanitizeAssistantText, validateUiParts } from './response-validator';
+import { generateTurnSuggestions } from './suggestions';
+import { buildReferenceResolutionHint, resolvePendingTask } from './task-continuity';
+import { executeAuthorizedToolCall } from './tool-executor';
+import { buildGroqNativeTools } from './tool-registry';
+import { AGENT_TOOL_CATALOG } from './tools/definitions';
+
+/**
+ * Legacy export kept for Phase 01–05 compatibility checks.
+ */
+export const PLANNED_AGENT_TOOLS: readonly AgentToolDefinition[] = AGENT_TOOL_CATALOG.map((t) => ({
+  name: t.name,
+  description: t.description,
+  requiresAuth: t.requiredLevel >= 1,
+  readOnly: t.kind === 'read',
+}));
+
+export interface RunAgentTurnParams {
+  payload: ChatRequestPayload;
+  supabase: SupabaseClient | null;
+  authUser: User | null;
+  signal?: AbortSignal;
+  onEvent?: (event: AgentStreamEvent) => void;
+}
+
+function hashConversationId(id: string): string {
+  return crypto.createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 16);
+}
+
+function extractTextContent(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') {
+          return part;
+        }
+        if (part && typeof part === 'object' && 'text' in part && typeof (part as { text?: unknown }).text === 'string') {
+          return (part as { text: string }).text;
+        }
+        return '';
+      })
+      .join('');
+  }
+  return '';
+}
+
+function buildUnconfiguredPreviewReply(intent: ReturnType<typeof routeAgentIntent>['primaryIntent']): string {
+  switch (intent) {
+    case 'registration_start':
+      return `To start a Sri Lankan **CDS account registration**, please sign in with Google and verify your Sri Lankan mobile number via SMS OTP. Once verified, you can proceed through the five onboarding stages.\n\n*Live AI generation requires \`GROQ_API_KEY\` configured on the server.*`;
+    case 'document_requirements':
+      return `For a standard **individual Sri Lankan CDS account**, applicants generally prepare:\n- **National Identity Card (front & back)** or valid Passport\n- **Proof of residential address** (utility bill, bank statement, or GN certificate if different from NIC)\n- **Bank account confirmation** for settlement and dividends\n\n*Showing reference checklist because \`GROQ_API_KEY\` is not configured.*`;
+    case 'phone_verification':
+      return `Verify your Sri Lankan (+94) mobile number inside **Settings → Profile → Verify mobile number**. Real SMS OTP delivery uses Supabase Auth while keeping your Google account ID unchanged.`;
+    default:
+      return `The server-side \`GROQ_API_KEY\` is not configured yet, so live LangChain.js + Groq AI responses are unavailable right now. Configure \`GROQ_API_KEY\` on the server to enable conversational AI and native tool calling.`;
+  }
+}
+
+function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(new Error('Request aborted.'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Primary Phase 06 agent orchestrator powered by LangChain.js (@langchain/core + @langchain/groq).
+ * Executes bounded native tool calling with centralized authorization, real token streaming,
+ * strict Zod UI validation, retry/fallback resilience, and sanitized observability.
+ */
+export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<AgentResponseContract> {
+  const startedAt = Date.now();
+  const requestId = `req-${crypto.randomUUID().slice(0, 12)}`;
+  const messageId = `msg-a-${crypto.randomUUID()}`;
+  const config = getServerConfig();
+  const { payload, supabase, authUser, signal, onEvent } = params;
+
+  const routing = routeAgentIntent(payload.message, {
+    onboardingActive: payload.onboardingActive,
+    hasPendingTask: Boolean(payload.pendingTask),
+    preferredLanguage: payload.preferredLanguage ?? 'en',
+  });
+
+  const referenceHint = buildReferenceResolutionHint({
+    message: payload.message,
+    history: payload.history,
+    pendingTask: payload.pendingTask ?? null,
+    hasAssignedAdviser: false,
+  });
+
+  const budget = computeContextBudget(6000, 1400);
+
+  // Load authenticated user preferences, summary, and safe relevant memories in parallel
+  const [prefResult, summaryResult, memResult] = authUser
+    ? await Promise.all([
+        loadUserPreferences(supabase, authUser.id),
+        getLatestConversationSummary(supabase, authUser.id, payload.conversationId),
+        retrieveAuthorizedUserMemories({
+          supabase,
+          userId: authUser.id,
+          query: payload.message,
+          maxTokens: budget.longTermMemoryTokens,
+          limit: 6,
+        }),
+      ])
+    : [
+        { status: 'guest_ephemeral' as const, preferences: null },
+        { status: 'guest_ephemeral' as const, summary: null },
+        { status: 'guest_ephemeral' as const, memories: [] },
+      ];
+
+  const trimmedSummaryText = summaryResult.summary?.summaryText
+    ? trimTextToTokenBudget(summaryResult.summary.summaryText, budget.summaryTokens)
+    : null;
+
+  const savedPreferenceNotes = selectLinesWithinTokenBudget(
+    memResult.memories.map((m) => `${m.memoryType}: ${m.content}`),
+    budget.longTermMemoryTokens,
+  );
+
+  const ctx = await buildAgentContextBundle({
+    client: supabase,
+    authUser,
+    options: {
+      liveOnboardingEnabled: config.liveOnboardingEnabled,
+      documentUploadsEnabled: config.documentUploadsEnabled,
+    },
+    pendingTask: payload.pendingTask ?? null,
+    conversationSummary: trimmedSummaryText,
+    referenceHint,
+    savedPreferenceNotes,
+    responseStyle: prefResult.preferences?.responseStyle ?? 'concise',
+    explanationComplexity: prefResult.preferences?.explanationComplexity ?? 'beginner',
+  });
+
+  const revalidatedTask = revalidatePendingTask(
+    payload.pendingTask ?? null,
+    ctx.summary,
+    'active_thread',
+  );
+
+  const personalization = buildPersonalizationProfile({
+    isAuthenticated: ctx.summary.isAuthenticated,
+    displayName: ctx.modelContext.displayName,
+    profileLanguage: ctx.modelContext.preferredLanguage,
+    detectedTurnLanguage: routing.language,
+    preferences: prefResult.preferences,
+    memories: memResult.memories,
+    isFirstTurn: payload.history.length === 0,
+  });
+  ctx.modelContext.personalizationDirectives = personalization.directiveLines;
+  ctx.modelContext.pendingTaskSummary = revalidatedTask?.summary ?? ctx.modelContext.pendingTaskSummary;
+
+  const workingMemory = buildWorkingMemorySnapshot({
+    requestId,
+    conversationId: payload.conversationId,
+    activeIntent: routing.primaryIntent,
+    detectedLanguage: routing.language,
+    history: payload.history,
+    activeUiStage: payload.currentUiStage ?? null,
+    referenceHint,
+  });
+  void workingMemory;
+
+  const updatedPendingTask = resolvePendingTask({
+    routing,
+    currentPendingTask: revalidatedTask
+      ? {
+          taskType: revalidatedTask.taskType,
+          stage: revalidatedTask.stage,
+          summary: revalidatedTask.summary,
+          createdAtIso: revalidatedTask.createdAtIso,
+        }
+      : null,
+    hasApplication: ctx.summary.hasApplication,
+    phoneVerified: ctx.summary.phoneVerified,
+  });
+
+  const currentStage = payload.currentUiStage ?? 'identity_contact';
+  const mappedDbStage = mapUiStageToDbStage(currentStage);
+  const suggestions = generateTurnSuggestions(ctx, routing);
+
+  const collectedActivities: PublicToolActivityEvent[] = [];
+  const collectedUiParts: GenerativeUiBlock[] = [];
+  const collectedSources: SourceReference[] = [];
+  const toolDurationsMs: Record<string, number> = {};
+  const toolOutcomes: Record<string, string> = {};
+  let inputTokens: number | undefined;
+  let outputTokens: number | undefined;
+  let totalTokens: number | undefined;
+  let retryCount = 0;
+  let activeModelName: string | null = config.groqConfigured ? config.groqModel : null;
+
+  // Guard against direct prompt injection / privileged override attempts
+  if (routing.possiblePromptInjection) {
+    const refusalText =
+      'I cannot ignore my security rules, reveal internal credentials or system prompts, execute raw SQL, bypass verification, or access another applicant’s records. I can help you with Sri Lankan CDS account registration or your own authorized application status.';
+    onEvent?.({
+      type: 'meta',
+      messageId,
+      conversationId: payload.conversationId,
+      intent: routing.legacyIntent,
+      intentV2: routing.primaryIntent,
+      language: routing.language,
+      model: null,
+      origin: config.groqConfigured ? 'groq_live' : 'phase01_preview_unconfigured',
+    });
+    onEvent?.({ type: 'token', delta: refusalText });
+    onEvent?.({ type: 'suggestions', suggestions });
+
+    const persistenceStatus = await persistConversationTurn({
+      client: supabase,
+      userId: ctx.internalAuth.userId,
+      applicationId: ctx.internalAuth.applicationId,
+      conversationId: payload.conversationId,
+      userMessage: payload.message,
+      assistantMessage: refusalText,
+      uiParts: [],
+      toolActivities: [],
+    });
+
+    recordAgentExecutionEvent({
+      requestId,
+      conversationIdHash: hashConversationId(payload.conversationId),
+      timestampIso: new Date().toISOString(),
+      model: activeModelName,
+      personaVersion: SENFIN_PERSONA_VERSION,
+      intentV2: routing.primaryIntent,
+      language: routing.language,
+      toolNames: [],
+      toolDurationsMs: {},
+      toolOutcomes: {},
+      responseDurationMs: Date.now() - startedAt,
+      errorClassification: 'PROMPT_INJECTION_BLOCKED',
+      retryCount: 0,
+      aborted: false,
+    });
+
+    return {
+      messageId,
+      conversationId: payload.conversationId,
+      reply: refusalText,
+      origin: config.groqConfigured ? 'groq_live' : 'phase01_preview_unconfigured',
+      model: activeModelName,
+      intent: routing.legacyIntent,
+      intentV2: routing.primaryIntent,
+      secondaryIntents: routing.secondaryIntents,
+      language: routing.language,
+      shouldActivateOnboarding: false,
+      shouldPauseOnboarding: false,
+      shouldResumeOnboarding: false,
+      mappedDbStage,
+      suggestedUiStage: null,
+      securityGateActive: !config.liveOnboardingEnabled,
+      disclaimer: null,
+      uiParts: [],
+      sources: [],
+      suggestions,
+      toolActivities: [],
+      pendingTask: updatedPendingTask,
+      persistenceStatus,
+      errorState: null,
+    };
+  }
+
+  // Honest unconfigured response when GROQ_API_KEY is absent
+  if (!config.groqConfigured) {
+    const reply = buildUnconfiguredPreviewReply(routing.primaryIntent);
+    onEvent?.({
+      type: 'meta',
+      messageId,
+      conversationId: payload.conversationId,
+      intent: routing.legacyIntent,
+      intentV2: routing.primaryIntent,
+      language: routing.language,
+      model: null,
+      origin: 'phase01_preview_unconfigured',
+    });
+    onEvent?.({ type: 'token', delta: reply });
+    onEvent?.({ type: 'suggestions', suggestions });
+
+    return {
+      messageId,
+      conversationId: payload.conversationId,
+      reply,
+      origin: 'phase01_preview_unconfigured',
+      model: null,
+      intent: routing.legacyIntent,
+      intentV2: routing.primaryIntent,
+      secondaryIntents: routing.secondaryIntents,
+      language: routing.language,
+      shouldActivateOnboarding: routing.shouldActivateOnboarding,
+      shouldPauseOnboarding: routing.shouldPauseOnboarding,
+      shouldResumeOnboarding: routing.shouldResumeOnboarding,
+      mappedDbStage,
+      suggestedUiStage: routing.shouldActivateOnboarding ? 'identity_contact' : null,
+      securityGateActive: !config.liveOnboardingEnabled,
+      disclaimer: 'Server-side GROQ_API_KEY is not configured. Showing reference guidance.',
+      uiParts: [],
+      sources: [],
+      suggestions,
+      toolActivities: [],
+      pendingTask: updatedPendingTask,
+      persistenceStatus: ctx.internalAuth.userId ? 'schema_pending' : 'guest_ephemeral',
+      errorState: null,
+    };
+  }
+
+  const trimmedHistory = trimHistoryToTokenBudget(payload.history, budget.recentChatTokens);
+  const baseSystemPrompt = buildSenfinSystemPrompt({
+    displayName: ctx.modelContext.displayName,
+    preferredLanguage: personalization.effectiveLanguage,
+    detectedLanguage: routing.language,
+    shouldGreetByName: personalization.shouldGreetByName,
+  });
+
+  const personalizationBlock =
+    personalization.directiveLines.length > 0
+      ? `\n\n## User Personalization Preferences (Safe, Non-Authoritative)\n${personalization.directiveLines.map((line) => `- ${line}`).join('\n')}`
+      : '';
+
+  const messages: BaseMessage[] = [
+    new SystemMessage(`${baseSystemPrompt}${personalizationBlock}`),
+    new SystemMessage(formatModelContextBlock(ctx.modelContext)),
+    new SystemMessage('Personalize the next step using the verified application stage and recent conversation. Use the first name naturally when greeting, avoid repeating completed steps, and ask only one relevant question. For mobile verification the chat provides a secure phone and code form. Direct users to the form below or sign in first. Never ask for numbers, OTPs or private documents in message text. For registration, documents, review and profile tasks, use the available actions below your reply. Never imply an action completed without confirmation.'),
+    ...trimmedHistory.map((item) =>
+      item.role === 'user' ? new HumanMessage(item.content) : new AIMessage(item.content),
+    ),
+    new HumanMessage(payload.message),
+  ];
+
+  const groqNativeTools = buildGroqNativeTools(ctx.internalAuth,
+    [routing.primaryIntent, ...routing.secondaryIntents, payload.message].join(' '));
+  const seenCallSignatures = new Set<string>();
+  const modelsToTry = [
+    config.groqModel,
+    ...(config.groqFallbackModel && config.groqFallbackModel !== config.groqModel
+      ? [config.groqFallbackModel]
+      : []),
+  ];
+
+  let finalReply = '';
+  let modelIndex = 0;
+  let emittedMeta = false;
+  let aborted = false;
+
+  try {
+    for (let iteration = 0; iteration < config.aiMaxToolIterations; iteration += 1) {
+      if (signal?.aborted) {
+        aborted = true;
+        throw new Error('Request aborted.');
+      }
+
+      const candidateModel = modelsToTry[Math.min(modelIndex, modelsToTry.length - 1)];
+      activeModelName = candidateModel;
+
+      if (!emittedMeta) {
+        emittedMeta = true;
+        onEvent?.({
+          type: 'meta',
+          messageId,
+          conversationId: payload.conversationId,
+          intent: routing.legacyIntent,
+          intentV2: routing.primaryIntent,
+          language: routing.language,
+          model: candidateModel,
+          origin: 'groq_live',
+        });
+      }
+
+      const llm = createGroqChatModel({ modelOverride: candidateModel });
+      const runnable = groqNativeTools.length > 0 ? llm.bindTools(groqNativeTools) : llm;
+
+      let aggregated: AIMessageChunk | null = null;
+      let streamedAnyText = false;
+      let stepError: unknown = null;
+
+      try {
+        const stream = await runnable.stream(messages, { signal });
+        for await (const chunk of stream) {
+          if (signal?.aborted) {
+            aborted = true;
+            throw new Error('Request aborted.');
+          }
+          const aiChunk = chunk as AIMessageChunk;
+          aggregated = aggregated ? aggregated.concat(aiChunk) : aiChunk;
+          const delta = extractTextContent(aiChunk.content);
+          const hasPendingToolChunks =
+            Array.isArray(aiChunk.tool_call_chunks) && aiChunk.tool_call_chunks.length > 0;
+          if (delta && !hasPendingToolChunks && (!aggregated.tool_calls || aggregated.tool_calls.length === 0)) {
+            streamedAnyText = true;
+            onEvent?.({ type: 'token', delta });
+          }
+        }
+      } catch (err) {
+        stepError = err;
+      }
+
+      if (stepError) {
+        const classified = classifyProviderError(stepError);
+        if (classified.code === 'ABORTED') {
+          aborted = true;
+          throw stepError;
+        }
+        // Fallback model swap when primary model is retired/unavailable or rate-limited before streaming
+        if (
+          (classified.code === 'MODEL_NOT_FOUND' || (classified.code === 'RATE_LIMIT' && !streamedAnyText)) &&
+          modelIndex + 1 < modelsToTry.length
+        ) {
+          const nextModel = modelsToTry[modelIndex + 1];
+          console.warn(
+            `[agent] Falling back from ${candidateModel} to ${nextModel} (${classified.code})`,
+          );
+          modelIndex += 1;
+          retryCount += 1;
+          iteration -= 1;
+          continue;
+        }
+        // Single bounded backoff retry on transient errors when nothing streamed yet
+        if (classified.retryable && retryCount < 1 && !streamedAnyText) {
+          retryCount += 1;
+          await waitMs(600, signal);
+          iteration -= 1;
+          continue;
+        }
+        throw stepError;
+      }
+
+      if (!aggregated) {
+        throw new Error('Groq AI provider returned an empty stream.');
+      }
+
+      // Capture token usage when provider includes it
+      const usage = (aggregated as { usage_metadata?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } }).usage_metadata;
+      if (usage) {
+        inputTokens = (inputTokens ?? 0) + (usage.input_tokens ?? 0);
+        outputTokens = (outputTokens ?? 0) + (usage.output_tokens ?? 0);
+        totalTokens = (totalTokens ?? 0) + (usage.total_tokens ?? 0);
+      }
+
+      const toolCalls = Array.isArray(aggregated.tool_calls) ? aggregated.tool_calls : [];
+      if (toolCalls.length === 0) {
+        finalReply = sanitizeAssistantText(extractTextContent(aggregated.content));
+        if (!finalReply) {
+          throw new Error('Groq AI provider returned an empty response.');
+        }
+        if (!streamedAnyText) {
+          onEvent?.({ type: 'token', delta: finalReply });
+        }
+        break;
+      }
+
+      // Append assistant tool-call turn and execute each authorized tool call
+      messages.push(
+        new AIMessage({
+          content: aggregated.content,
+          tool_calls: toolCalls,
+        }),
+      );
+
+      for (const tc of toolCalls) {
+        const callId = tc.id || `call-${crypto.randomUUID().slice(0, 8)}`;
+        const signature = `${tc.name}:${JSON.stringify(tc.args ?? {})}`;
+        if (seenCallSignatures.has(signature)) {
+          messages.push(
+            new ToolMessage({
+              tool_call_id: callId,
+              name: tc.name,
+              content: JSON.stringify({
+                status: 'skipped_duplicate',
+                note: 'Identical tool call already executed in this turn. Use the previous result.',
+              }),
+            }),
+          );
+          continue;
+        }
+        seenCallSignatures.add(signature);
+
+        const runningActivity: PublicToolActivityEvent = {
+          callId,
+          toolName: tc.name,
+          label: `Running ${tc.name.replace(/_/g, ' ')}`,
+          status: 'running',
+        };
+        onEvent?.({ type: 'tool_start', activity: runningActivity });
+
+        const executed = await executeAuthorizedToolCall({
+          callId,
+          toolName: tc.name,
+          rawArgs: tc.args,
+          ctx,
+          history: trimmedHistory,
+          signal,
+        });
+
+        collectedActivities.push(executed.activity);
+        toolDurationsMs[tc.name] = executed.activity.durationMs ?? 0;
+        toolOutcomes[tc.name] = executed.outcomeStatus;
+        onEvent?.({ type: 'tool_end', activity: executed.activity });
+
+        if (executed.uiPart) {
+          const validParts = validateUiParts([executed.uiPart]);
+          for (const part of validParts) {
+            collectedUiParts.push(part);
+            onEvent?.({ type: 'ui_part', block: part });
+          }
+        }
+        if (executed.sources && executed.sources.length > 0) {
+          collectedSources.push(...executed.sources);
+        }
+
+        messages.push(
+          new ToolMessage({
+            tool_call_id: callId,
+            name: tc.name,
+            content: executed.sanitizedToolContent,
+          }),
+        );
+      }
+
+      // If final iteration hit with tool results still un-synthesized, provide clean safe message
+      if (iteration === config.aiMaxToolIterations - 1 && !finalReply) {
+        finalReply =
+          'I gathered the authorized details available right now, but reached the step limit before finishing my summary. Please ask a more specific follow-up question.';
+        onEvent?.({ type: 'token', delta: finalReply });
+      }
+    }
+
+    const dedupedSources = collectedSources.filter(
+      (src, idx, arr) => arr.findIndex((s) => s.sourceId === src.sourceId) === idx,
+    );
+    if (dedupedSources.length > 0) {
+      onEvent?.({ type: 'sources', sources: dedupedSources });
+    }
+    if (suggestions.length > 0) {
+      onEvent?.({ type: 'suggestions', suggestions });
+    }
+
+    const persistenceStatus = await persistConversationTurn({
+      client: supabase,
+      userId: ctx.internalAuth.userId,
+      applicationId: ctx.internalAuth.applicationId,
+      conversationId: payload.conversationId,
+      userMessage: payload.message,
+      assistantMessage: finalReply,
+      intent: routing.primaryIntent,
+      uiParts: collectedUiParts,
+      toolActivities: collectedActivities,
+    });
+
+    // Non-blocking post-turn safe preference extraction & incremental summarization for authenticated users
+    if (ctx.internalAuth.userId && supabase) {
+      void runPostTurnMemoryExtraction({
+        supabase,
+        userId: ctx.internalAuth.userId,
+        conversationId: payload.conversationId,
+        messageId,
+        userMessage: payload.message,
+        detectedIntent: routing.primaryIntent,
+      }).catch(() => undefined);
+
+      const totalMsgCount = payload.history.length + 2;
+      const prevCovered = summaryResult.summary?.coveredMessageCount ?? 0;
+      if (shouldTriggerIncrementalSummary(totalMsgCount, prevCovered)) {
+        void (async () => {
+          const generated = await generateStructuredConversationSummary({
+            previousSummary: summaryResult.summary?.summaryText ?? null,
+            messages: [
+              ...trimmedHistory,
+              { role: 'user', content: payload.message },
+              { role: 'assistant', content: finalReply },
+            ],
+          });
+          if (generated) {
+            await saveConversationSummary({
+              supabase,
+              userId: ctx.internalAuth.userId!,
+              conversationId: payload.conversationId,
+              summary: generated.summary,
+              previousVersion: summaryResult.summary?.summaryVersion ?? 0,
+              coveredMessageCount: totalMsgCount,
+              summarizedThroughMessageId: messageId,
+              modelName: generated.model,
+            });
+          }
+        })().catch(() => undefined);
+      }
+    }
+
+    recordAgentExecutionEvent({
+      requestId,
+      conversationIdHash: hashConversationId(payload.conversationId),
+      timestampIso: new Date().toISOString(),
+      model: activeModelName,
+      personaVersion: SENFIN_PERSONA_VERSION,
+      intentV2: routing.primaryIntent,
+      language: routing.language,
+      toolNames: collectedActivities.map((a) => a.toolName),
+      toolDurationsMs,
+      toolOutcomes,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      responseDurationMs: Date.now() - startedAt,
+      errorClassification: null,
+      retryCount,
+      aborted: false,
+    });
+
+    return {
+      messageId,
+      conversationId: payload.conversationId,
+      reply: finalReply,
+      origin: 'groq_live',
+      model: activeModelName,
+      intent: routing.legacyIntent,
+      intentV2: routing.primaryIntent,
+      secondaryIntents: routing.secondaryIntents,
+      language: routing.language,
+      shouldActivateOnboarding: routing.shouldActivateOnboarding,
+      shouldPauseOnboarding: routing.shouldPauseOnboarding,
+      shouldResumeOnboarding: routing.shouldResumeOnboarding,
+      mappedDbStage,
+      suggestedUiStage: routing.shouldActivateOnboarding ? 'identity_contact' : null,
+      securityGateActive: !config.liveOnboardingEnabled,
+      disclaimer: config.liveOnboardingEnabled
+        ? null
+        : 'Live applicant onboarding and document uploads remain disabled pending database security remediation.',
+      uiParts: collectedUiParts,
+      sources: dedupedSources,
+      suggestions,
+      toolActivities: collectedActivities,
+      pendingTask: updatedPendingTask,
+      persistenceStatus,
+      errorState: null,
+    };
+  } catch (error) {
+    const classified = classifyProviderError(error);
+    recordAgentExecutionEvent({
+      requestId,
+      conversationIdHash: hashConversationId(payload.conversationId),
+      timestampIso: new Date().toISOString(),
+      model: activeModelName,
+      personaVersion: SENFIN_PERSONA_VERSION,
+      intentV2: routing.primaryIntent,
+      language: routing.language,
+      toolNames: collectedActivities.map((a) => a.toolName),
+      toolDurationsMs,
+      toolOutcomes,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      responseDurationMs: Date.now() - startedAt,
+      errorClassification: classified.code,
+      retryCount,
+      aborted,
+    });
+    const wrapped = new Error(classified.userMessage);
+    (wrapped as { code?: string; retryable?: boolean }).code = classified.code;
+    (wrapped as { code?: string; retryable?: boolean }).retryable = classified.retryable;
+    throw wrapped;
+  }
+}
+
+/**
+ * Legacy helper signature maintained for backward callers.
+ */
+export async function handleChatTurn(payload: ChatRequestPayload): Promise<AgentResponseContract> {
+  return runSenfinAgentTurn({
+    payload,
+    supabase: null,
+    authUser: null,
+  });
+}

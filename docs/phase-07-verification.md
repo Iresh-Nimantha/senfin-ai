@@ -1,0 +1,26 @@
+# Phase 07 Verification Log
+
+- **Phase**: `phase-07`
+- **Registered Native Tools**: **43** unique Zod-v4-validated LangChain.js/Groq tools (`AGENT_TOOL_CATALOG`).
+- **Migration Drafts**: **9** non-destructive review-only SQL drafts (`0001`–`0009`). None automatically applied to production Supabase.
+- **Unit Test Suites**: **59/59 passed** (`tests/core.test.ts`, `tests/phase02.test.ts`, `tests/phase03.test.ts`, `tests/phase04.test.ts`, `tests/phase05.test.ts`, `tests/phase06.test.ts`, `tests/phase07.test.ts`).
+- **TypeScript (`tsc --noEmit`)**: **0 errors**.
+- **Production Build (`compile_applet`)**: **Succeeded**.
+- **Live HTTP Security Probes**:
+  - `GET /api/health` → `200` (`phase: "phase-07"`)
+  - `GET /api/system/status` → `200` (`phase: "phase-07"`, `toolCount: 43`, `migrationDraftsCount: 9`, `groqConfigured: true`)
+  - `GET /api/conversations` (unauth) → `401`
+  - `POST /api/conversations` (bad CSRF Origin) → `403`
+  - `POST /api/conversations` (unauth) → `401`
+  - `GET /api/memory` (unauth) → `401`
+  - `POST /api/memory/clear` (missing `confirm: true`) → `400`
+  - `GET /api/preferences` (unauth) → `401`
+  - `PATCH /api/preferences` (invalid enum) → `400`
+  - `GET /api/assistant/pending-task` (unauth) → `401`
+  - `GET /api/conversations/not-a-uuid` → `400`
+  - `DELETE /api/memory/not-a-uuid` → `400`
+- **Playwright Live Browser Verification**:
+  - Desktop `1280×800` (`.playwright-cli/p7-memory-settings.png`): `1280/1280` zero overflow, clean 2×2 data boundary separation cards, Guest privacy notice, zero console errors.
+  - Mobile `390×844` (`.playwright-cli/p7-memory-settings-mobile.png`): `390/390` zero overflow, clean single-column stack, zero console errors.
+- **Database Status Disclosure**:
+  - `senfin_conversations`, `senfin_conversation_summaries`, `senfin_memory_items`, and `senfin_user_preferences` are prepared in review-only drafts `0004` & `0009`. Direct SQL execution is unavailable in this environment, so live endpoints return explicit `schema_pending` statuses until those migrations are reviewed and applied on Supabase.

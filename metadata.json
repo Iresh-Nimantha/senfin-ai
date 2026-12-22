@@ -1,0 +1,8 @@
+{
+  "name": "Senfin AI CDS Onboarding Assistant",
+  "description": "Conversational assistant foundation for Sri Lankan CDS account registration, document guidance, and staff communication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

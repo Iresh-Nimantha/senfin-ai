@@ -1,0 +1,43 @@
+name: CI Quality & Security Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Test, Build & Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Strict TypeScript check
+        run: npm run typecheck
+
+      - name: Run automated unit & contract tests
+        run: npm test
+
+      - name: Build client & server bundles
+        run: npm run build
+
+      - name: Static secret & unsafe sink check
+        run: |
+          if grep -rnIE "(dangerouslySetInnerHTML|eval\(|new Function|service_role|gsk_[A-Za-z0-9]{20,}|eyJhbGciOi)" src/ server/ server.ts; then
+            echo "ERROR: Potential unsafe sink or secret pattern detected."
+            exit 1
+          fi
+          echo "Static security scan passed."
