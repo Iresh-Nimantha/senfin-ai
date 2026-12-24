@@ -116,13 +116,13 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
     assert.ok(!/service_role/i.test(envExample), 'service_role key reference found in .env.example');
   });
 
-  it('maintains 16 ordered migrations with ACTIVE (uncommented) RLS, REVOKE, and policies on 0011-0015', () => {
+  it('maintains 17 ordered migrations with ACTIVE (uncommented) RLS, REVOKE, and policies on 0011-0015', () => {
     const migrationsDir = path.join(ROOT, 'supabase', 'migrations');
     const files = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    assert.equal(files.length, 16, `Expected 16 SQL migrations, got ${files.length}`);
+    assert.equal(files.length, 17, `Expected 17 SQL migrations, got ${files.length}`);
 
     for (const file of files) {
       const rawSql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
@@ -138,6 +138,10 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
         assert.match(activeSql, /ENABLE\s+ROW\s+LEVEL\s+SECURITY/i, `${file} must have active RLS`);
         assert.match(activeSql, /REVOKE\s+ALL\s+ON\s+TABLE/i, `${file} must revoke from PUBLIC/anon`);
         assert.match(activeSql, /CREATE\s+POLICY/i, `${file} must define active SELECT policies`);
+      }
+      if (file.startsWith('0017_')) {
+        assert.match(activeSql, /enable row level security/i);
+        assert.match(activeSql, /with check \(user_id=\(select auth.uid\(\)\)\)/i);
       }
       if (file.startsWith('0016_')) {
         assert.match(activeSql, /ENABLE ROW LEVEL SECURITY/i);
@@ -165,10 +169,10 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
     }
   });
 
-  it('preserves authoritative schema count and 144 unique native agent tools', () => {
+  it('preserves authoritative schema count and 145 unique native agent tools', () => {
     assert.equal(AUTHORITATIVE_TABLES.length, 22);
-    assert.equal(AGENT_TOOL_CATALOG.length, 144);
-    assert.equal(new Set(AGENT_TOOL_CATALOG.map((t) => t.name)).size, 144);
+    assert.equal(AGENT_TOOL_CATALOG.length, 145);
+    assert.equal(new Set(AGENT_TOOL_CATALOG.map((t) => t.name)).size, 145);
     assert.equal(
       AGENT_TOOL_CATALOG.filter((t) => t.staffOnly).length,
       0,

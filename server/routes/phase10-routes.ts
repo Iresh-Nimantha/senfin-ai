@@ -48,21 +48,6 @@ function buildDocumentService(req: Request, res: Response) {
   return { supabase, service, config };
 }
 
-async function isCallerPhoneVerified(
-  supabase: ReturnType<typeof createSupabaseExpressClient>,
-  userId: string,
-  phoneConfirmedAt?: string | null,
-): Promise<boolean> {
-  if (phoneConfirmedAt) return true;
-  if (!supabase) return false;
-  const { data } = await supabase
-    .from('profiles')
-    .select('phone_verified_at')
-    .eq('id', userId)
-    .maybeSingle();
-  return Boolean((data as { phone_verified_at?: string | null } | null)?.phone_verified_at);
-}
-
 function handleDocAuthError(error: unknown, res: Response, fallback: string): void {
   if (error instanceof AuthorizationError) {
     res.status(error.statusCode).json({ error: error.message });
@@ -111,14 +96,11 @@ export function registerPhase10Routes(app: Express): void {
     const { supabase, service } = buildDocumentService(req, res);
     try {
       const caller = await requireAuthenticatedCaller(supabase);
-      const phoneVerified = await isCallerPhoneVerified(
-        supabase,
-        caller.user.id,
-        caller.user.phone_confirmed_at,
-      );
+      const phoneVerified = Boolean(caller.user.phone && caller.user.phone_confirmed_at && Number.isFinite(Date.parse(caller.user.phone_confirmed_at)));
       const outcome = await service.createUploadIntent({
         userId: caller.user.id,
         phoneVerified,
+        emailVerified: caller.emailVerified,
         applicationId: parsed.data.applicationId,
         requestedDocumentType: parsed.data.documentType,
         originalFilename: parsed.data.originalFilename,
@@ -160,14 +142,11 @@ export function registerPhase10Routes(app: Express): void {
     const { supabase, service } = buildDocumentService(req, res);
     try {
       const caller = await requireAuthenticatedCaller(supabase);
-      const phoneVerified = await isCallerPhoneVerified(
-        supabase,
-        caller.user.id,
-        caller.user.phone_confirmed_at,
-      );
+      const phoneVerified = Boolean(caller.user.phone && caller.user.phone_confirmed_at && Number.isFinite(Date.parse(caller.user.phone_confirmed_at)));
       const outcome = await service.completeUpload({
         userId: caller.user.id,
         phoneVerified,
+        emailVerified: caller.emailVerified,
         intentId: parsed.data.intentId,
         documentId: parsed.data.documentId,
       });
@@ -390,14 +369,11 @@ export function registerPhase10Routes(app: Express): void {
         res.status(existing.httpStatus).json({ code: existing.code, error: existing.message });
         return;
       }
-      const phoneVerified = await isCallerPhoneVerified(
-        supabase,
-        caller.user.id,
-        caller.user.phone_confirmed_at,
-      );
+      const phoneVerified = Boolean(caller.user.phone && caller.user.phone_confirmed_at && Number.isFinite(Date.parse(caller.user.phone_confirmed_at)));
       const intentRes = await service.createUploadIntent({
         userId: caller.user.id,
         phoneVerified,
+        emailVerified: caller.emailVerified,
         applicationId: existing.data.applicationId,
         requestedDocumentType: parsed.data.documentType ?? existing.data.documentType,
         originalFilename: parsed.data.originalFilename,

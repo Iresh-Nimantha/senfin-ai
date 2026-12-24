@@ -12,8 +12,6 @@ import {
   updateUserConversation,
 } from '../memory/conversation-repository';
 import {
-  clearAllOptionalMemories,
-  deleteUserMemoryItemById,
   listUserMemoryItems,
   updateUserMemoryItemById,
 } from '../memory/long-term-memory';
@@ -23,7 +21,6 @@ import {
   updateUserPreferences,
 } from '../memory/memory-privacy';
 import {
-  clearMemorySchema,
   createConversationSchema,
   listConversationsQuerySchema,
   memoryListQuerySchema,
@@ -330,62 +327,10 @@ export function registerPhase07Routes(app: Express): void {
     }
   });
 
-  app.delete('/api/memory/:id', async (req: Request, res: Response) => {
-    if (!isTrustedMutationOrigin(req.headers.origin)) {
-      res.status(403).json({ error: 'Invalid request origin.' });
-      return;
-    }
-    const idCheck = safeUuidSchema.safeParse(req.params.id);
-    if (!idCheck.success) {
-      res.status(400).json({ error: 'Invalid memory item identifier.' });
-      return;
-    }
-    const supabase = createSupabaseExpressClient(req, res);
-    try {
-      const caller = await requireAuthenticatedCaller(supabase);
-      const result = await deleteUserMemoryItemById({
-        supabase,
-        userId: caller.userId,
-        memoryId: idCheck.data,
-      });
-      if (result.status === 'not_found') {
-        res.status(404).json({ error: 'Memory item not found.' });
-        return;
-      }
-      res.json({ status: result.status, deleted: result.status === 'ok' });
-    } catch (error) {
-      handleAuthError(error, res, 'Unable to delete memory item.');
-    }
-  });
+  // All destructive memory operations require a single-use privacy plan.
+  app.delete('/api/memory/:id', (_req,res)=>{res.sendStatus(428)});
+  app.post('/api/memory/clear', (_req,res)=>{res.sendStatus(428)});
 
-  app.post('/api/memory/clear', async (req: Request, res: Response) => {
-    if (!isTrustedMutationOrigin(req.headers.origin)) {
-      res.status(403).json({ error: 'Invalid request origin.' });
-      return;
-    }
-    const parsed = clearMemorySchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Explicit confirmation (confirm: true) is required to clear memory.' });
-      return;
-    }
-    const supabase = createSupabaseExpressClient(req, res);
-    try {
-      const caller = await requireAuthenticatedCaller(supabase);
-      const result = await clearAllOptionalMemories({
-        supabase,
-        userId: caller.userId,
-        suppressKeys: parsed.data.suppressKeys,
-      });
-      res.json({
-        status: result.status,
-        deletedCount: result.deletedCount,
-      });
-    } catch (error) {
-      handleAuthError(error, res, 'Unable to clear memory items.');
-    }
-  });
-
-  // ── Preferences API ──
   app.get('/api/preferences', async (req: Request, res: Response) => {
     const supabase = createSupabaseExpressClient(req, res);
     try {

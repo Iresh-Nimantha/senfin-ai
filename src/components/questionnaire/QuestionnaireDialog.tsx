@@ -1,3 +1,6 @@
+import { englishAnswer } from '../../lib/onboarding/intake';
+import { useIntake } from '../../contexts/Intake';
+import { acceptedQuestionnaireValues } from '../../lib/onboarding/application';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -36,16 +39,15 @@ interface QuestionnaireDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   language: SupportedLocale;
-  onLanguageChange: (language: SupportedLocale) => void;
   authenticated: boolean;
-  phoneVerified: boolean;
+  emailVerified: boolean;
   applicationId: string | null;
   onOpenSignIn: () => void;
 }
 
 const DIALOG_COPY = {
   previewBanner: {
-    en: 'Preview mode — no sensitive answers are stored in browser localStorage. Sign in and verify your mobile number to save to your CDS application.',
+    en: 'Preview mode — no sensitive answers are stored in browser localStorage. Use your private application draft to save your answers.',
     si: 'පෙරදසුන් ප්‍රකාරය — සංවේදී පිළිතුරු බ්‍රව්සරයේ localStorage හි සුරැකෙන්නේ නැත. සුරැකීමට පිවිස දුරකථන අංකය තහවුරු කරන්න.',
     ta: 'முன்னோட்ட பயன்முறை — உணர்திறன் கொண்ட பதில்கள் localStorage இல் சேமிக்கப்படாது. சேமிக்க உள்நுழைந்து எண்ணைச் சரிபார்க்கவும்.',
   },
@@ -92,19 +94,24 @@ const CATEGORY_TAB_LABELS: Record<string, Record<SupportedLocale, string>> = {
   consent: { en: 'Consent', si: 'කැමැත්ත', ta: 'சம்மதம்' },
 };
 
+function englishPreview(language: SupportedLocale) {
+  const preview = buildSyntheticPreviewQuestionnaire(language);
+  return { ...preview, questions: preview.questions.filter(q => q.fieldKey !== 'verified_phone_number') };
+}
+
 export function QuestionnaireDialog({
   inline = false,
   open,
   onOpenChange,
   language,
-  onLanguageChange,
   authenticated,
-  phoneVerified,
+  emailVerified,
   applicationId,
   onOpenSignIn,
 }: QuestionnaireDialogProps) {
+  const intake=useIntake();
   const [definition, setDefinition] = useState<ClientQuestionnaireDefinition>(() =>
-    buildSyntheticPreviewQuestionnaire(language),
+    englishPreview(language),
   );
   const [values, setValues] = useState<Record<string, ClientAnswerValue | undefined>>({});
   const [confirmedKeys, setConfirmedKeys] = useState<Set<string>>(() => new Set());
@@ -129,7 +136,7 @@ export function QuestionnaireDialog({
     if (!open) return;
 
     if (!authenticated || !applicationId) {
-      setDefinition(buildSyntheticPreviewQuestionnaire(language));
+      setDefinition(englishPreview(language));
       return;
     }
 
@@ -155,13 +162,13 @@ export function QuestionnaireDialog({
               seedConfirmed.add(q.fieldKey);
             }
           }
-          setValues((prev) => ({ ...seedValues, ...prev }));
+          setValues((prev) => ({ ...seedValues, ...Object.fromEntries(Object.entries(prev).filter(([key])=>touched.has(key)&&!seedConfirmed.has(key))) }));
           setConfirmedKeys((prev) => new Set([...seedConfirmed, ...prev]));
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setDefinition(buildSyntheticPreviewQuestionnaire(language));
+          setDefinition(englishPreview(language));
           setStatusMessage({
             text: 'Unable to fetch live questionnaire; showing preview template.',
             tone: 'warning',
@@ -177,6 +184,19 @@ export function QuestionnaireDialog({
     };
   }, [open, authenticated, applicationId, language]);
 
+  const [touched,markTouched]=useState<Set<string>>(new Set());
+  useEffect(()=>{
+    if(!open||isLoading||definition.isPreviewMode||!authenticated||!emailVerified||intake.status!=='Saved')return;
+    const accepted=acceptedQuestionnaireValues(intake.draft);
+    setValues(prev=>{
+      const next={...prev};
+      for(const q of definition.questions){
+        if(!touched.has(q.fieldKey)&&!confirmedKeys.has(q.fieldKey)&&!q.isComplianceQuestion&&q.editableState==='editable'&&
+           !next[q.fieldKey]&&accepted[q.fieldKey])next[q.fieldKey]=accepted[q.fieldKey];
+      }
+      return next;
+    });
+  },[open,isLoading,authenticated,emailVerified,intake.status,intake.draft,definition.questions,touched,confirmedKeys]);
   // Keep preview title/copy synced with language switcher without erasing entered values!
   useEffect(() => {
     if (definition.isPreviewMode) {
@@ -209,6 +229,7 @@ export function QuestionnaireDialog({
   const handleFieldChange = useCallback(
     (fieldKey: string, nextValue: ClientAnswerValue) => {
       const invalidated = getClientInvalidatedFieldsOnChange(fieldKey, nextValue);
+      markTouched(prev=>new Set([...prev,fieldKey,...invalidated]));
       setValues((prev) => {
         const updated: Record<string, ClientAnswerValue | undefined> = {
           ...prev,
@@ -262,6 +283,7 @@ export function QuestionnaireDialog({
   );
 
   const handleConfirmSuggestion = useCallback((fieldKey: string, value: ClientAnswerValue) => {
+    markTouched(prev=>new Set([...prev,fieldKey]));
     setValues((prev) => ({ ...prev, [fieldKey]: value }));
     setConfirmedKeys((prev) => {
       const next = new Set(prev);
@@ -410,7 +432,10 @@ export function QuestionnaireDialog({
       if (outcome !== 'true') continue;
       const isRequired =
         q.requiredState === 'required' || q.requiredState === 'conditional_required';
-      const err = validateClientQuestionValue(q, values[q.fieldKey], language, isRequired);
+      const value = values[q.fieldKey];
+      const err = typeof value === 'string' && value.trim() && !englishAnswer(value)
+        ? 'Enter the answer in English.'
+        : validateClientQuestionValue(q, value, language, isRequired);
       if (err) {
         nextErrors[q.fieldKey] = err;
       }
@@ -441,7 +466,7 @@ export function QuestionnaireDialog({
       setUnsavedChanges(false);
       setReviewMode(false);
       setStatusMessage({
-        text: 'Validation passed in preview mode. Sign in and verify your mobile number to persist answers securely.',
+        text: 'Validation passed in preview mode. Use your private application draft to save your answers.',
         tone: 'info',
       });
       return;
@@ -524,24 +549,7 @@ export function QuestionnaireDialog({
               </Description>
             </div>
 
-            {/* Compact inline language switcher preserving entered values */}
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-surface p-0.5 shrink-0" role="group" aria-label="Questionnaire language">
-              {(['en', 'si', 'ta'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => onLanguageChange(code)}
-                  className={cn(
-                    'rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
-                    language === code
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {code === 'en' ? 'EN' : code === 'si' ? 'සිං' : 'தமிழ்'}
-                </button>
-              ))}
-            </div>
+            <span className="text-xs">English</span>
           </div>
 
           {/* Authoritative required-field completion bar */}
@@ -561,10 +569,11 @@ export function QuestionnaireDialog({
               />
             </div>
           </div>
+          {intake.ready && <p className="text-xs text-muted-foreground">Confirmed English answers fill blank fields automatically. Check existing answers before saving.</p>}
         </DialogHeader>
 
         <div className="senfin-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 space-y-4">
-          {(!authenticated || !phoneVerified) && (
+          {(!authenticated || !emailVerified) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-warning-surface px-3 py-2 text-xs text-warning-foreground">
               <div className="flex items-start gap-2 min-w-0 flex-1">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />

@@ -143,6 +143,7 @@ export function buildValidationContextForUser(params: {
     authenticatedEmail: params.email ?? null,
     phoneNumber: params.phoneNumber ?? null,
     phoneVerified: Boolean(params.phoneVerified),
+    phoneVerificationRequired: !params.emailVerified,
     fields,
     documents,
     confirmations,
@@ -232,6 +233,7 @@ export function evaluateAndPersistValidationForUser(params: {
   displayName?: string | null;
   phoneNumber?: string | null;
   phoneVerified?: boolean;
+  emailVerified?: boolean;
   scope?: ValidationRunScope;
   trigger?: string;
   categoryKey?: FieldCategory;
@@ -242,6 +244,7 @@ export function evaluateAndPersistValidationForUser(params: {
     applicationId: params.applicationId,
     userId: params.userId,
     email: params.email,
+    emailVerified: params.emailVerified,
     displayName: params.displayName,
     phoneNumber: params.phoneNumber,
     phoneVerified: params.phoneVerified,

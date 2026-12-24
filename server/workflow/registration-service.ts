@@ -88,6 +88,7 @@ export class RegistrationWorkflowService {
       isAuthenticated: true,
       userId: authUser.id,
       phoneVerified: profile.phoneVerified,
+      phoneVerificationRequired: false,
       maskedPhoneNumber: profile.phoneNumber ? maskPhoneNumber(profile.phoneNumber) : null,
       emailAvailable: Boolean(authUser.email),
       application: aggregate.data?.application ?? null,

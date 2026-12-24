@@ -145,7 +145,7 @@ test('Task continuity preserves pending registration across interruptions and re
     phoneVerified: false,
     nowIso: '2026-12-22T00:00:00.000Z',
   });
-  assert.equal(pending?.taskType, 'phone_verification');
+  assert.equal(pending?.taskType, 'registration_start');
 
   // Side question ("What is CDS?") must NOT clear pending task
   const sideRoute = routeAgentIntent('What is CDS?', { onboardingActive: true, hasPendingTask: true });
@@ -155,7 +155,7 @@ test('Task continuity preserves pending registration across interruptions and re
     hasApplication: false,
     phoneVerified: false,
   });
-  assert.equal(preserved?.taskType, 'phone_verification');
+  assert.equal(preserved?.taskType, 'registration_start');
 
   // Continuation resolves pending task summary
   const hint = buildReferenceResolutionHint({
@@ -168,14 +168,15 @@ test('Task continuity preserves pending registration across interruptions and re
   assert.ok(hint?.includes('National Identity Card'));
 });
 
-test('Tool catalog contains 144 unique Zod-validated native tools with valid Groq JSON Schemas', () => {
-  assert.equal(AGENT_TOOL_CATALOG.length, 144);
+test('Tool catalog contains 145 unique Zod-validated native tools with valid Groq JSON Schemas', () => {
+  assert.equal(AGENT_TOOL_CATALOG.length, 145);
   const names = new Set(AGENT_TOOL_CATALOG.map((t) => t.name));
-  assert.equal(names.size, 144);
+  assert.equal(names.size, 145);
 
   const guestCtx = makeContextBundle();
   const guestTools = getPermittedToolsForContext(guestCtx.internalAuth);
   assert.ok(guestTools.some((t) => t.name === 'search_cds_knowledge'));
+  assert.ok(guestTools.some((t) => t.name === 'lookup_bank_routing_codes'));
   assert.ok(!guestTools.some((t) => t.name === 'get_application_status'));
   assert.ok(!guestTools.some((t) => t.name === 'prepare_document_upload'));
 

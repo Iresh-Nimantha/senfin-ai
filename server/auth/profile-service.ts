@@ -268,12 +268,6 @@ export async function loadOrInitializeApplicantProfile(
     activeApplication,
   });
 
-  // Auth can confirm the phone before the optional profiles write completes.
-  if (authUser.phone && authUser.phone_confirmed_at && Number.isFinite(Date.parse(authUser.phone_confirmed_at))) {
-    profile.phoneNumber = '+' + authUser.phone.replace(/^\+/, '');
-    profile.phoneVerifiedAt = authUser.phone_confirmed_at;
-    profile.phoneVerified = true;
-  }
   return { profile, activeApplication, profileSyncStatus, profileRecordFound };
 }
 

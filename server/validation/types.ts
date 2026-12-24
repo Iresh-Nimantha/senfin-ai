@@ -256,6 +256,7 @@ export interface ValidationContext {
   authenticatedEmail: string | null;
   phoneNumber: string | null;
   phoneVerified: boolean;
+  phoneVerificationRequired?: boolean;
   fields: Record<string, ValidationContextFieldState>;
   documents: ValidationContextDocumentState[];
   confirmations: Record<string, ValidationContextConfirmationState>;

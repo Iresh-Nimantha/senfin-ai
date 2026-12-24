@@ -269,8 +269,15 @@ test('buildVerificationStatusForUser masks phone numbers and keeps human-assiste
   assert.equal(level1.nextVerificationAction, 'verify_mobile_number');
   assert.ok(!JSON.stringify(level1).includes('+94771234567'));
 
-  const level2 = buildVerificationStatusForUser({
+  const stale = buildVerificationStatusForUser({
     authUser: unverifiedUser,
+    profilePhoneE164: '+94771234567',
+    profilePhoneVerifiedAt: '2026-12-20T00:00:00.000Z',
+    hasActiveApplication: false,
+  });
+  assert.equal(stale.phoneVerified,false);
+  const level2 = buildVerificationStatusForUser({
+    authUser: {...unverifiedUser, phone:'94771234567',phone_confirmed_at:'2026-12-20T00:00:00.000Z'},
     profilePhoneE164: '+94771234567',
     profilePhoneVerifiedAt: '2026-12-20T00:00:00.000Z',
     hasActiveApplication: false,
@@ -283,7 +290,7 @@ test('buildVerificationStatusForUser masks phone numbers and keeps human-assiste
   assert.ok(!JSON.stringify(level2).includes('+94771234567'));
 });
 
-test('Level 1 Google user receives mobile verification suggestion without upload or duplicate prompts', () => {
+test('Level 1 Google user receives registration suggestions without upload or duplicate prompts', () => {
   const level1Suggestions = buildContextualSuggestions({
     authState: 'authenticated',
     isAuthenticated: true,
@@ -309,7 +316,7 @@ test('Level 1 Google user receives mobile verification suggestion without upload
     allowedActions: ['ask_general_questions', 'verify_mobile_number'],
   });
 
-  assert.ok(level1Suggestions.some((s) => s.title.toLowerCase().includes('verify')));
+  assert.ok(!level1Suggestions.some((s) => s.title.toLowerCase().includes('verify')));
   assert.ok(!level1Suggestions.some((s) => s.title.toLowerCase().includes('upload')));
 
   const level2Suggestions = buildContextualSuggestions({

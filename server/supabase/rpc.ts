@@ -15,8 +15,9 @@ export interface TypedSupabaseRpcClient {
   matchPublishedKnowledge(params: {
     queryText: string;
     queryEmbedding?: number[] | null;
-    language?: 'en' | 'si' | 'ta';
+    language?: 'en' | 'si' | 'ta' | null;
     limit?: number;
+    signal?: AbortSignal;
   }): Promise<HybridKnowledgeMatch[]>;
 
   isActiveStaff(): Promise<boolean>;
@@ -28,13 +29,14 @@ export interface TypedSupabaseRpcClient {
  */
 export function createTypedRpcClient(client: SupabaseClient): TypedSupabaseRpcClient {
   return {
-    async matchPublishedKnowledge({ queryText, queryEmbedding = null, language = 'en', limit = 6 }) {
-      const { data, error } = await client.rpc('match_published_knowledge', {
+    async matchPublishedKnowledge({ queryText, queryEmbedding = null, language = 'en', limit = 6, signal }) {
+      const query = client.rpc('match_published_knowledge', {
         p_query_text: queryText,
         p_query_embedding: queryEmbedding,
         p_language: language,
         p_limit: Math.min(Math.max(limit, 1), 20),
       });
+      const { data, error } = await (signal ? query.abortSignal(signal) : query);
       if (error) {
         throw new Error(`Knowledge retrieval RPC failed: ${error.message}`);
       }

@@ -35,8 +35,10 @@ export interface NicDecodeSuccess {
   dobCrossCheck: NicDobMatchStatus;
   /** Plain-language summary safe to show an applicant without exposing internal rule IDs. */
   applicantNotice: string;
-  /** Old NIC voter eligibility suffix (`V` voter, `X` non-voter), null for 12-digit NICs. */
+  /** Printed legacy suffix. This does not assert electoral eligibility. */
   legacySuffix: 'V' | 'X' | null;
+  /** Equivalent printed number under the DRP legacy-to-12-digit conversion. */
+  legacyAsTwelveDigits: string | null;
 }
 
 export interface NicDecodeFailure {
@@ -224,5 +226,6 @@ export function decodeSriLankanNic(
     dobCrossCheck,
     applicantNotice,
     legacySuffix,
+    legacyAsTwelveDigits: legacySuffix ? '19' + cleaned.slice(0,5) + '0' + cleaned.slice(5,9) : null,
   };
 }

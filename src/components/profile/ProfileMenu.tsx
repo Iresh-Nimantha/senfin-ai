@@ -108,7 +108,7 @@ export function ProfileMenu({
         <button
           type="button"
           aria-label={ariaLabel}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
         >
           <Avatar className="h-8 w-8 overflow-hidden">
             {isInitializing ? (
@@ -131,7 +131,7 @@ export function ProfileMenu({
           </Avatar>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-1rem)] max-h-[80dvh] overflow-y-auto">
         <div className="px-2.5 py-2">
           {isInitializing ? (
             <>
@@ -160,7 +160,7 @@ export function ProfileMenu({
                 </p>
               )}
               <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                {profile.phoneVerified ? 'Phone verified' : 'Phone not verified'}
+                {profile.phoneVerified ? 'Phone verified' + (profile.phoneNumber ? ' · ending ' + profile.phoneNumber.slice(-4) : '') : 'Phone not verified'}
                 {profile.applicationStatus ? ` · ${profile.applicationStatus.replace(/_/g, ' ')}` : ''}
               </p>
               {showProfileSyncWarning && (

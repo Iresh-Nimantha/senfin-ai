@@ -252,3 +252,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb,var(--foreground) 32%,transparent) transparent; }
+main, [role=dialog] { scrollbar-gutter: stable; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #80898588; border-radius: 12px; }
+*::-webkit-scrollbar-thumb:hover { background: #808985; }
+.activity-list { border-left: 1px solid #80898566; margin-left: 8px; }
+.scan-sheet { position: relative; margin: 1rem auto; width: 84px; padding: 12px; background: var(--accent); color: var(--primary); border-radius: 16px; box-shadow: 0 0 32px #08796825; }
+.scan-sheet::after { content:''; position:absolute; inset:10px 0 auto; height:2px; background:currentColor; box-shadow:0 0 8px currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .scan-sheet::after { animation: sweep 1.6s ease-in-out infinite alternate; }
+  .activity-list,.activity-check,main details[open]>:not(summary),[role=dialog] li { animation: reveal .2s ease-out; }
+  button, input { transition: color .18s,background-color .18s,border-color .18s; }
+}
+@keyframes sweep { to { transform:translateY(62px); } }
+@keyframes reveal { from { opacity:0; transform:translateY(4px) scale(.99); } }

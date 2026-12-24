@@ -245,6 +245,7 @@ export interface WorkflowInputState {
   isAuthenticated: boolean;
   userId: string | null;
   phoneVerified: boolean;
+  phoneVerificationRequired?: boolean;
   maskedPhoneNumber: string | null;
   emailAvailable: boolean;
   application: WorkflowApplicationSummary | null;

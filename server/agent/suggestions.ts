@@ -50,7 +50,7 @@ export function generateTurnSuggestions(
     return options.slice(0, 3);
   }
 
-  if (!ctx.summary.phoneVerified) {
+  if (ctx.summary.phoneVerificationRequired && !ctx.summary.phoneVerified) {
     return filterSuggestionsByAllowedActions(
       [
         {

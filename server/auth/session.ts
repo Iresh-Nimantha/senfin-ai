@@ -24,9 +24,7 @@ function isAuthoritativeEmailVerified(user: User): boolean {
   }
   const emailConfirmed =
     typeof user.email_confirmed_at === 'string' && !Number.isNaN(Date.parse(user.email_confirmed_at));
-  const confirmed =
-    typeof user.confirmed_at === 'string' && !Number.isNaN(Date.parse(user.confirmed_at));
-  return emailConfirmed || confirmed;
+  return emailConfirmed;
 }
 
 /**

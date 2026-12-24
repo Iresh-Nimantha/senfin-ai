@@ -1,3 +1,5 @@
+import { searchPublishedKnowledge } from '../../rag/published-search';
+import { bankDirectoryLabel, lookupBankRouting } from '../../../src/lib/onboarding/bank-directory';
 import { z } from 'zod';
 import {
   mapDbStageToDefaultUiStage,
@@ -169,7 +171,7 @@ const REFERENCE_KNOWLEDGE: ReadonlyArray<{
     version: '1.0',
     tags: ['verify', 'verification', 'otp', 'sms', 'mobile', 'phone', 'google', 'security'],
     content:
-      'Applicants sign in with Google first (Level 1) and verify a Sri Lankan (+94) mobile number via SMS OTP (Level 2) using the same account ID before accessing protected onboarding steps. Neither Google sign-in nor SMS OTP alone constitutes legal KYC verification or CDS approval.',
+      'Sign in with Google to prepare an application. Phone OTP is disabled. Sign-in does not establish KYC or CDS approval.',
   },
   {
     sourceId: 'senfin-ref-senfin-workflow',
@@ -221,6 +223,26 @@ function searchReferenceKnowledge(query: string): {
       section: item.section,
       version: item.version,
     })),
+  };
+}
+
+async function retrievePublicGuidance(query: string, ctx: AgentContextBundle): Promise<ToolExecutionOutcome> {
+  const client = ctx.internalAuth.supabase;
+  const published = client && ctx.internalAuth.isAuthenticated
+    ? await searchPublishedKnowledge(client, query)
+    : [];
+  if (published.length) {
+    return {
+      status: 'ok',
+      data: { results: published.map(({ citation, content }) => ({ ...citation, content })), retrieval: 'published_keyword' },
+      sources: published.map(result => result.citation),
+    };
+  }
+  const fallback = searchReferenceKnowledge(query);
+  return {
+    status: fallback.matches.length ? 'ok' : 'empty',
+    data: { results: fallback.snippets, retrieval: 'bundled_reference' },
+    sources: fallback.matches,
   };
 }
 
@@ -332,16 +354,21 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
       if (!ctx.summary.isAuthenticated) {
         return { status: 'ok', data: { nextAction: 'sign_in_google', reason: 'Sign in with Google to save conversations and start onboarding.' } };
       }
-      if (!ctx.summary.phoneVerified) {
-        return { status: 'ok', data: { nextAction: 'verify_mobile_number', reason: 'Verify your Sri Lankan (+94) mobile number via SMS OTP.' } };
+
+      const preparation = ctx.modelContext.preparation;
+      if (preparation?.status === 'unavailable') {
+        return { status: 'capability_unavailable', data: { nextAction: 'retry_draft_status' } };
+      }
+      if (preparation?.progress) {
+        return { status: 'ok', data: { nextAction: 'open_saved_draft', ...preparation.progress, brokerStatus: ctx.summary.applicationStatus } };
       }
       if (!ctx.summary.hasApplication) {
-        return { status: 'ok', data: { nextAction: 'start_registration', reason: 'Start a new CDS application when ready.' } };
+        return { status: 'ok', data: { nextAction: 'prepare_private_draft', liveOnboardingEnabled: ctx.internalAuth.liveOnboardingEnabled } };
       }
       if (ctx.internalAuth.applicationEditable) {
         return { status: 'ok', data: { nextAction: 'continue_application', stage: ctx.summary.currentStage, reason: 'Complete missing sections and review your application.' } };
       }
-      return { status: 'ok', data: { nextAction: 'track_status', status: ctx.summary.applicationStatus, reason: 'Your application is submitted and under review.' } };
+      return { status: 'ok', data: { nextAction: 'track_status', status: ctx.summary.applicationStatus } };
     },
   },
   {
@@ -363,15 +390,9 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
         maskedPhoneNumber: ctx.summary.maskedPhoneNumber,
         instruction: ctx.summary.phoneVerified
           ? 'Your mobile number is already verified.'
-          : 'Open Settings → Profile → Verify mobile number to receive a real SMS OTP via Supabase Auth.',
+          : 'Phone verification is disabled.',
       },
-      uiPart: {
-        type: 'PhoneVerificationCard',
-        props: {
-          state: ctx.summary.phoneVerified ? 'verified' : 'required',
-          verifiedPhone: ctx.summary.phoneVerified && ctx.summary.maskedPhoneNumber ? ctx.summary.maskedPhoneNumber : undefined,
-        },
-      },
+
     }),
   },
 
@@ -612,8 +633,7 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
 
       if (ctx.summary.phoneVerified) {
         readyItems.push('Mobile number verified via SMS OTP');
-      } else {
-        blockers.push('Verify your Sri Lankan mobile number via SMS OTP');
+
       }
       if (ctx.summary.hasApplication) {
         readyItems.push('Active application record present');
@@ -1134,6 +1154,27 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     }),
   },
 
+  {
+    name: 'lookup_bank_routing_codes',
+    description: 'Look up Sri Lankan public bank and branch routing codes by bank and branch name. Omit account numbers and personal details. Private account types require applicant evidence.',
+    activityLabel: 'Checking public bank and branch codes',
+    inputSchema: z.object({ bank: z.string().trim().min(1).max(100), branch: z.string().trim().max(100).optional() }).strict(),
+    outputSummary: 'Exact matches from the versioned LankaPay public directory.',
+    requiredLevel: 0,
+    requiresApplicationOwnership: false,
+    kind: 'read',
+    sensitivity: 'public',
+    timeoutMs: 1500,
+    auditRequired: false,
+    execute: async (args) => {
+      const match = lookupBankRouting(String(args.bank), String(args.branch ?? ''));
+      return {
+        status: match ? 'ok' : 'empty',
+        data: { match, source: bankDirectoryLabel },
+        sources: match ? [{ sourceId: 'lankapay-bank-directory', title: bankDirectoryLabel, publicationStatus: 'reference' }] : [],
+      };
+    },
+  },
   // ── Knowledge Retrieval Tools (3) ──
   {
     name: 'search_cds_knowledge',
@@ -1147,14 +1188,9 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     sensitivity: 'public',
     timeoutMs: 5000,
     auditRequired: false,
-    execute: async (args) => {
+    execute: async (args, ctx) => {
       const q = typeof args.query === 'string' ? args.query : 'cds account';
-      const result = searchReferenceKnowledge(q);
-      return {
-        status: result.matches.length > 0 ? 'ok' : 'empty',
-        data: { results: result.snippets, note: 'Full Hybrid RAG vector search is scheduled for Phase 08.' },
-        sources: result.matches,
-      };
+      return retrievePublicGuidance(q, ctx);
     },
   },
   {
@@ -1169,14 +1205,9 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     sensitivity: 'public',
     timeoutMs: 5000,
     auditRequired: false,
-    execute: async (args) => {
+    execute: async (args, ctx) => {
       const q = typeof args.query === 'string' ? args.query : 'senfin onboarding';
-      const result = searchReferenceKnowledge(q);
-      return {
-        status: result.matches.length > 0 ? 'ok' : 'empty',
-        data: { results: result.snippets, note: 'Full Hybrid RAG vector search is scheduled for Phase 08.' },
-        sources: result.matches,
-      };
+      return retrievePublicGuidance(q, ctx);
     },
   },
   {
@@ -1191,14 +1222,9 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     sensitivity: 'public',
     timeoutMs: 5000,
     auditRequired: false,
-    execute: async (args) => {
+    execute: async (args, ctx) => {
       const q = typeof args.query === 'string' ? args.query : 'documents requirements nic bank';
-      const result = searchReferenceKnowledge(q);
-      return {
-        status: result.matches.length > 0 ? 'ok' : 'empty',
-        data: { results: result.snippets },
-        sources: result.matches,
-      };
+      return retrievePublicGuidance(q, ctx);
     },
   },
 
@@ -1372,16 +1398,10 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
       const list = !ctx.modelContext.isAuthenticated
         ? [
             'What documents do I need for a CDS account?',
-            'How does mobile OTP verification work?',
+            'How do I review my draft?',
             'How long does CDS approval take?',
           ]
-        : !ctx.modelContext.phoneVerified
-          ? [
-              'How do I verify my +94 mobile number?',
-              'What documents should I prepare next?',
-              'Explain the 5 onboarding stages simply.',
-            ]
-          : [
+        : [
               'What is my current application status?',
               'Which documents or details are still missing?',
               'How can I contact my assigned adviser?',
@@ -2712,7 +2732,7 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     auditRequired: false,
     execute: async (_args, ctx) => {
       const blockers: string[] = [];
-      if (!ctx.summary.phoneVerified) blockers.push('mobile_otp_verification_required');
+      if (ctx.summary.phoneVerificationRequired && !ctx.summary.phoneVerified) blockers.push('mobile_otp_verification_required');
       if (ctx.summary.missingInformationCategories.length > 0) blockers.push('missing_required_information');
       if (ctx.summary.uploadedDocumentTypes.length === 0) blockers.push('required_kyc_documents_missing');
       return {
@@ -2858,7 +2878,7 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     auditRequired: false,
     execute: async (_args, ctx) => {
       const ready =
-        ctx.summary.phoneVerified &&
+        (!ctx.summary.phoneVerificationRequired || ctx.summary.phoneVerified) &&
         ctx.summary.uploadedDocumentTypes.length > 0 &&
         ctx.summary.missingInformationCategories.length === 0;
       return {
@@ -2886,9 +2906,7 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     timeoutMs: 5000,
     auditRequired: false,
     execute: async (_args, ctx) => {
-      const next = !ctx.summary.phoneVerified
-        ? 'verify_mobile_otp'
-        : ctx.summary.uploadedDocumentTypes.length === 0
+      const next = ctx.summary.uploadedDocumentTypes.length === 0
           ? 'upload_document'
           : ctx.summary.missingInformationCategories.length > 0
             ? 'update_field'

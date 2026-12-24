@@ -57,7 +57,7 @@ export function generateRegistrationTasks(params: {
     return tasks;
   }
 
-  if (!state.phoneVerified) {
+  if (state.phoneVerificationRequired !== false && !state.phoneVerified) {
     tasks.push({
       taskId: makeTaskId(['verify_phone', state.userId]),
       applicationId: appId,
@@ -109,7 +109,7 @@ export function generateRegistrationTasks(params: {
       fieldKey: null,
       priority: 30,
       applicability: 'required',
-      prerequisites: ['authenticate', 'verify_phone'],
+      prerequisites: state.phoneVerificationRequired === false ? ['authenticate'] : ['authenticate', 'verify_phone'],
       allowedActions: state.featureGates.liveOnboardingEnabled ? ['start_application'] : [],
       state: state.featureGates.liveOnboardingEnabled ? 'pending' : 'blocked',
       canRunInParallel: false,
@@ -182,7 +182,7 @@ export function generateRegistrationTasks(params: {
         fieldKey: null,
         priority: 40,
         applicability: doc.applicability,
-        prerequisites: ['verify_phone', 'initialize_application'],
+        prerequisites: state.phoneVerificationRequired === false ? ['initialize_application'] : ['verify_phone', 'initialize_application'],
         allowedActions: state.featureGates.documentUploadsEnabled ? ['upload_documents'] : [],
         state: state.featureGates.documentUploadsEnabled ? 'pending' : 'blocked',
         canRunInParallel: true,

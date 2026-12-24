@@ -1,3 +1,4 @@
+import { validReplacement } from '../../src/lib/documents/slots';
 import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { APPLICANT_EDITABLE_STATUSES } from '../../src/lib/supabase/types';
@@ -56,6 +57,12 @@ export interface DocumentServiceOutcome<T> {
   data?: T;
 }
 
+const finalizingSlots = new Set<string>();
+const replacementRequired = {
+  ok: false, httpStatus: 409, code: 'REPLACEMENT_REQUIRED',
+  message: 'The active document changed. Reopen Documents and choose Replace for the current file.',
+};
+
 export class DocumentService {
   private readonly repo: DocumentRepository;
 
@@ -69,15 +76,16 @@ export class DocumentService {
 
   private checkSecurityReadiness(params: {
     phoneVerified: boolean;
+    emailVerified?: boolean;
     requireEditable?: boolean;
     applicationStatus?: string;
   }): DocumentServiceOutcome<never> | null {
-    if (!params.phoneVerified) {
+    if (!(params.emailVerified ?? params.phoneVerified)) {
       return {
         ok: false,
         httpStatus: 403,
         code: 'PHONE_VERIFICATION_REQUIRED',
-        message: 'Verify your Sri Lankan mobile number via OTP before uploading or modifying documents.',
+        message: 'Sign in with a verified email before uploading or modifying documents.',
       };
     }
     if (!this.gates.documentUploadsEnabled) {
@@ -106,6 +114,7 @@ export class DocumentService {
   async createUploadIntent(params: {
     userId: string;
     phoneVerified: boolean;
+    emailVerified?: boolean;
     applicationId: string;
     requestedDocumentType: string;
     originalFilename: string;
@@ -161,11 +170,18 @@ export class DocumentService {
     }
 
     const gateErr = this.checkSecurityReadiness({
-      phoneVerified: params.phoneVerified,
+      emailVerified: params.emailVerified, phoneVerified: params.phoneVerified,
       requireEditable: true,
       applicationStatus: ownerCheck.data?.status,
     });
     if (gateErr) return gateErr;
+
+    const existing = await this.repo.listApplicationDocuments({
+      applicationId: params.applicationId, ownerUserId: params.userId,
+    });
+    if (existing.status !== 'ok' || !existing.data)
+      return { ok: false, httpStatus: 503, code: 'REGISTRY_UNAVAILABLE', message: 'Cannot check existing documents.' };
+    if (!validReplacement(existing.data, dbDocType, params.replacesDocumentId)) return replacementRequired;
 
     const documentId = crypto.randomUUID();
     const intentId = crypto.randomUUID();
@@ -391,6 +407,7 @@ export class DocumentService {
   async completeUpload(params: {
     userId: string;
     phoneVerified: boolean;
+    emailVerified?: boolean;
     intentId: string;
     documentId: string;
   }): Promise<
@@ -432,7 +449,7 @@ export class DocumentService {
       return { ok: false, httpStatus: 410, code: 'INTENT_EXPIRED', message: 'Upload intent expired. Request a new upload link.' };
     }
 
-    const gateErr = this.checkSecurityReadiness({ phoneVerified: params.phoneVerified });
+    const gateErr = this.checkSecurityReadiness({ emailVerified: params.emailVerified, phoneVerified: params.phoneVerified });
     if (gateErr) return gateErr;
 
     const downloaded = await this.repo.downloadObjectBytes({
@@ -472,148 +489,162 @@ export class DocumentService {
       };
     }
 
-    // Application-scoped duplicate check (never reveals cross-applicant duplicates)
-    const existingDocsRes = await this.repo.listApplicationDocuments({
-      applicationId: intent.applicationId,
-      ownerUserId: params.userId,
-    });
-    const dupCheck = findApplicationDuplicateByChecksum({
-      checksumSha256: inspection.sha256,
-      applicationDocuments: existingDocsRes.data ?? [],
-      targetApplicationId: intent.applicationId,
-      excludeDocumentId: intent.replacesDocumentId ?? undefined,
-    });
-
-    // Store non-destructive derived copies
-    const storedDerivatives: PreprocessingDerivative[] = [];
-    for (const bundle of inspection.derivativeBundles) {
-      const up = await this.repo.uploadDerivedObject({
-        bucket: intent.storageBucket,
-        storagePath: bundle.metadata.storagePath,
-        buffer: bundle.buffer,
-        contentType: bundle.metadata.mimeType,
-      });
-      if (up.status === 'ok') {
-        storedDerivatives.push(bundle.metadata);
-      }
-    }
-
-    const lifecycleState = resolveLifecycleAfterInspection({
-      qualityStatus: inspection.quality.overallStatus,
-      requiresReplacement: inspection.quality.requiresReplacement,
-      requiresConfirmation: inspection.classification.requiresUserConfirmation,
-    });
-    const nowIso = new Date().toISOString();
-
-    let version = 1;
-    if (intent.replacesDocumentId) {
-      const prev = getDocumentSidecar(intent.replacesDocumentId);
-      version = (prev?.version ?? 1) + 1;
-      if (prev && prev.ownerUserId === params.userId) {
-        prev.isActive = false;
-        prev.lifecycleState = 'superseded';
-        prev.dbStatus = mapLifecycleToDbStatus('superseded');
-        prev.updatedAt = nowIso;
-        await this.repo.upsertSenfinDocumentRow(prev);
-      }
-      await this.repo.invalidateDownstreamForReplacement({
+    const slot = intent.applicationId + ':' + intent.requestedDocumentType;
+    if (finalizingSlots.has(slot)) return replacementRequired;
+    finalizingSlots.add(slot);
+    try {
+      // Application-scoped duplicate check (never reveals cross-applicant duplicates)
+      const existingDocsRes = await this.repo.listApplicationDocuments({
         applicationId: intent.applicationId,
-        replacedDocumentId: intent.replacesDocumentId,
+        ownerUserId: params.userId,
       });
-    }
-
-    let extractionJobId: string | null = null;
-    let extractionJobStatus: 'reserved' | 'duplicate' | 'schema_pending' | 'not_queued' = 'not_queued';
-    if (lifecycleState === 'ready_for_extraction') {
-      const idemKey = buildExtractionJobIdempotencyKey({
-        applicationId: intent.applicationId,
-        documentId: intent.documentId,
-        documentVersion: version,
+      if (existingDocsRes.status !== 'ok' || !existingDocsRes.data)
+        return { ok: false, httpStatus: 503, code: 'REGISTRY_UNAVAILABLE', message: 'Cannot check existing documents.' };
+      if (!validReplacement(existingDocsRes.data, intent.requestedDocumentType, intent.replacesDocumentId))
+        return replacementRequired;
+      const prior = existingDocsRes.data.find(row => row.id === intent.replacesDocumentId);
+      const dupCheck = findApplicationDuplicateByChecksum({
         checksumSha256: inspection.sha256,
+        applicationDocuments: existingDocsRes.data ?? [],
+        targetApplicationId: intent.applicationId,
+        excludeDocumentId: intent.replacesDocumentId ?? undefined,
       });
-      const jobRes = await this.repo.reserveExtractionJob({
-        applicationId: intent.applicationId,
-        documentId: intent.documentId,
-        idempotencyKey: idemKey,
-      });
-      extractionJobId = jobRes.jobId;
-      extractionJobStatus = jobRes.status;
-    }
 
-    const record: DocumentMetadataRecord = {
-      id: intent.documentId,
-      applicationId: intent.applicationId,
-      ownerUserId: params.userId,
-      documentType: intent.requestedDocumentType,
-      logicalCategory: inspection.classification.candidateDocumentType,
-      storageBucket: intent.storageBucket,
-      storagePath: intent.storagePath,
-      originalFilename: intent.originalFilename,
-      mimeType: inspection.detectedMime,
-      verifiedMimeType: inspection.detectedMime,
-      signatureVerified: true,
-      byteSize: inspection.byteSize,
-      checksumSha256: inspection.sha256,
-      version,
-      replacedDocumentId: intent.replacesDocumentId,
-      isActive: true,
-      lifecycleState,
-      dbStatus: mapLifecycleToDbStatus(lifecycleState),
-      rejectionReason: inspection.quality.requiresReplacement
-        ? inspection.quality.recommendedActions[0]?.en ?? 'Document requires retake.'
-        : null,
-      pageCount: inspection.pdfSummary?.pageCount ?? 1,
-      widthPx: inspection.widthPx,
-      heightPx: inspection.heightPx,
-      processingAttempts: 1,
-      processingWarnings: inspection.warnings,
-      qualityAssessment: inspection.quality,
-      classification: inspection.classification,
-      derivatives: storedDerivatives,
-      extractionJobId,
-      extractionEligible: lifecycleState === 'ready_for_extraction',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
+      // Store non-destructive derived copies
+      const storedDerivatives: PreprocessingDerivative[] = [];
+      for (const bundle of inspection.derivativeBundles) {
+        const up = await this.repo.uploadDerivedObject({
+          bucket: intent.storageBucket,
+          storagePath: bundle.metadata.storagePath,
+          buffer: bundle.buffer,
+          contentType: bundle.metadata.mimeType,
+        });
+        if (up.status === 'ok') {
+          storedDerivatives.push(bundle.metadata);
+        }
+      }
 
-    const persistRes = await this.repo.upsertSenfinDocumentRow(record);
-    if (persistRes.status !== 'ok') {
-      saveDocumentSidecar(record);
-    }
-
-    intent.status = 'completed';
-    updateUploadIntent(intent);
-
-    await this.repo.recordSanitizedAuditEvent({
-      applicationId: intent.applicationId,
-      actorId: params.userId,
-      eventType: 'document_upload_finalized',
-      payload: {
-        documentId: record.id,
-        documentType: record.documentType,
-        lifecycleState: record.lifecycleState,
+      const lifecycleState = resolveLifecycleAfterInspection({
         qualityStatus: inspection.quality.overallStatus,
-        duplicateWithinApp: dupCheck.isDuplicate,
-        version: record.version,
-        persistedInDb: persistRes.status === 'ok',
-      },
-    });
+        requiresReplacement: inspection.quality.requiresReplacement,
+        requiresConfirmation: inspection.classification.requiresUserConfirmation,
+      });
+      const nowIso = new Date().toISOString();
 
-    return {
-      ok: true,
-      httpStatus: 201,
-      code: persistRes.status === 'ok' ? 'UPLOAD_FINALIZED' : 'SCHEMA_PENDING',
-      message:
-        persistRes.status === 'ok'
-          ? 'Document uploaded, verified, assessed, and prepared for Phase 11 extraction.'
-          : 'Document verified, but database persistence awaits approved senfin_documents schema/RLS migration.',
-      data: {
-        document: sanitizeDocumentForResponse(record),
-        duplicateDetected: dupCheck.isDuplicate,
-        matchingDocumentId: dupCheck.matchingDocumentId,
-        extractionJobStatus,
-      },
-    };
+      if (prior && lifecycleState === 'needs_replacement') {
+        return { ok: false, httpStatus: 422, code: 'UNREADABLE_REPLACEMENT',
+          message: 'The replacement failed quality checks. Your previous file remains active.' };
+      }
+      const version = (prior?.version ?? 0) + 1;
+      let extractionJobId: string | null = null;
+      let extractionJobStatus: 'reserved' | 'duplicate' | 'schema_pending' | 'not_queued' = 'not_queued';
+      if (lifecycleState === 'ready_for_extraction') {
+        const idemKey = buildExtractionJobIdempotencyKey({
+          applicationId: intent.applicationId,
+          documentId: intent.documentId,
+          documentVersion: version,
+          checksumSha256: inspection.sha256,
+        });
+        const jobRes = await this.repo.reserveExtractionJob({
+          applicationId: intent.applicationId,
+          documentId: intent.documentId,
+          idempotencyKey: idemKey,
+        });
+        extractionJobId = jobRes.jobId;
+        extractionJobStatus = jobRes.status;
+      }
+
+      const record: DocumentMetadataRecord = {
+        id: intent.documentId,
+        applicationId: intent.applicationId,
+        ownerUserId: params.userId,
+        documentType: intent.requestedDocumentType,
+        logicalCategory: inspection.classification.candidateDocumentType,
+        storageBucket: intent.storageBucket,
+        storagePath: intent.storagePath,
+        originalFilename: intent.originalFilename,
+        mimeType: inspection.detectedMime,
+        verifiedMimeType: inspection.detectedMime,
+        signatureVerified: true,
+        byteSize: inspection.byteSize,
+        checksumSha256: inspection.sha256,
+        version,
+        replacedDocumentId: intent.replacesDocumentId,
+        isActive: true,
+        lifecycleState,
+        dbStatus: mapLifecycleToDbStatus(lifecycleState),
+        rejectionReason: inspection.quality.requiresReplacement
+          ? inspection.quality.recommendedActions[0]?.en ?? 'Document requires retake.'
+          : null,
+        pageCount: inspection.pdfSummary?.pageCount ?? 1,
+        widthPx: inspection.widthPx,
+        heightPx: inspection.heightPx,
+        processingAttempts: 1,
+        processingWarnings: inspection.warnings,
+        qualityAssessment: inspection.quality,
+        classification: inspection.classification,
+        derivatives: storedDerivatives,
+        extractionJobId,
+        extractionEligible: lifecycleState === 'ready_for_extraction',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      const persistRes = await this.repo.upsertSenfinDocumentRow(record);
+      if (persistRes.status !== 'ok') {
+        return {ok:false, httpStatus:503, code:'SAVE_FAILED', message:'Could not save this file. Retry the upload.'};
+      }
+      if (prior) {
+        const retired = await this.repo.upsertSenfinDocumentRow({
+          ...prior, isActive: false, lifecycleState: 'superseded',
+          dbStatus: mapLifecycleToDbStatus('superseded'), updatedAt: nowIso,
+        });
+        if (retired.status !== 'ok') {
+          await this.repo.upsertSenfinDocumentRow({ ...record, isActive: false,
+            lifecycleState: 'superseded', dbStatus: mapLifecycleToDbStatus('superseded') });
+          return {ok:false, httpStatus:503, code:'REPLACE_FAILED', message:'Could not replace the previous document. Refresh the document list.'};
+        }
+        await this.repo.invalidateDownstreamForReplacement({
+          applicationId: intent.applicationId, replacedDocumentId: prior.id,
+        });
+      }
+
+      intent.status = 'completed';
+      updateUploadIntent(intent);
+
+      await this.repo.recordSanitizedAuditEvent({
+        applicationId: intent.applicationId,
+        actorId: params.userId,
+        eventType: 'document_upload_finalized',
+        payload: {
+          documentId: record.id,
+          documentType: record.documentType,
+          lifecycleState: record.lifecycleState,
+          qualityStatus: inspection.quality.overallStatus,
+          duplicateWithinApp: dupCheck.isDuplicate,
+          version: record.version,
+          persistedInDb: persistRes.status === 'ok',
+        },
+      });
+
+      return {
+        ok: true,
+        httpStatus: 201,
+        code: persistRes.status === 'ok' ? 'UPLOAD_FINALIZED' : 'SCHEMA_PENDING',
+        message:
+          persistRes.status === 'ok'
+            ? 'Document uploaded, verified, assessed, and prepared for Phase 11 extraction.'
+            : 'Document verified, but database persistence awaits approved senfin_documents schema/RLS migration.',
+        data: {
+          document: sanitizeDocumentForResponse(record),
+          duplicateDetected: dupCheck.isDuplicate,
+          matchingDocumentId: dupCheck.matchingDocumentId,
+          extractionJobStatus,
+        },
+      };
+    } finally {
+      finalizingSlots.delete(slot);
+    }
   }
 
   async listDocumentsForApplication(params: {
@@ -727,6 +758,14 @@ export class DocumentService {
 
     const doc = owned.data;
     const nowIso = new Date().toISOString();
+    if (!doc.isActive) return replacementRequired;
+    if (doc.documentType !== dbType) {
+      const existing = await this.repo.listApplicationDocuments({
+        applicationId: doc.applicationId, ownerUserId: params.userId,
+      });
+      if (existing.status !== 'ok' || !existing.data || !validReplacement(existing.data, dbType))
+        return replacementRequired;
+    }
     // Preserve original classification candidate for authorized staff review
     if (doc.classification) {
       doc.classification = {

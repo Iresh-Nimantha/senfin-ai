@@ -13,7 +13,6 @@ import {
   Sun,
 } from 'lucide-react';
 import { GoogleIcon } from '@/src/components/brand/GoogleIcon';
-import { PhoneVerificationPanel } from '@/src/components/auth/PhoneVerificationPanel';
 import { GenerativeUiRenderer } from '@/src/components/generative-ui/registry';
 import { MemoryPrivacyPanel } from '@/src/components/settings/MemoryPrivacyPanel';
 import { Avatar, AvatarFallback } from '@/src/components/ui/avatar';
@@ -92,7 +91,6 @@ export function SettingsDialog({
   onSaveProfile,
   onOpenSignIn,
   onLogout,
-  onRefreshAuthState,
   onClearDraft,
   onOpenSystemReadiness,
   t,
@@ -113,7 +111,6 @@ export function SettingsDialog({
   const [profileSaveMsg, setProfileSaveMsg] = useState<string | null>(null);
   const [profileSaveErr, setProfileSaveErr] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const [showPhonePanel, setShowPhonePanel] = useState(false);
 
   const {
     register,
@@ -369,44 +366,6 @@ export function SettingsDialog({
                   </div>
                 ))}
               </div>
-
-              {authenticated && (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground">
-                      {profile?.phoneVerified
-                        ? t.phoneVerification.verifiedTitle
-                        : t.phoneVerification.title}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant={showPhonePanel ? 'outline' : 'default'}
-                      onClick={() => setShowPhonePanel((prev) => !prev)}
-                    >
-                      {showPhonePanel
-                        ? 'Close verification'
-                        : profile?.phoneVerified
-                          ? t.phoneVerification.changeNumber
-                          : t.phoneVerification.title}
-                    </Button>
-                  </div>
-                  {showPhonePanel && (
-                    <PhoneVerificationPanel
-                      t={t}
-                      isChangeFlow={Boolean(profile?.phoneVerified)}
-                      initialMaskedPhone={
-                        profile?.phoneVerified ? maskPhoneNumber(profile.phoneNumber) : null
-                      }
-                      onVerified={() => {
-                        void onRefreshAuthState?.();
-                      }}
-                      onSessionExpired={() => {
-                        void onRefreshAuthState?.();
-                      }}
-                    />
-                  )}
-                </div>
-              )}
 
               {isDev && (
                 <div className="flex justify-end">

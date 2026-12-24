@@ -1,5 +1,6 @@
+import { AgentActivity, toolStep } from '../AgentActivity';
 import { useEffect, useRef } from 'react';
-import { FileText, Loader2 } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import {
   AssistantMessage,
   ConversationSkeleton,
@@ -25,6 +26,17 @@ interface MessageListProps {
   onOpenMessages?: () => void;
 }
 
+
+const cardsReplacedByTask: Record<string, readonly string[]> = {
+  registration_start: ['RegistrationStepper', 'AuthenticationCard', 'PhoneVerificationCard'],
+  registration_resume: ['RegistrationStepper', 'DraftRecoveryCard', 'PhoneVerificationCard'],
+  phone_verification: ['PhoneVerificationCard'],
+  document_upload: ['DocumentUploadCard', 'DocumentRequirementsCard'],
+  extracted_information: ['ExtractedFieldsForm', 'SmartDefaultsReviewCard'],
+  missing_information: ['MissingInformationForm', 'DynamicQuestionnaireCard'],
+  application_review: ['ApplicationSummaryCard', 'ApplicationReadinessCard'],
+};
+
 export function MessageList({
   renderTask,
   messages,
@@ -39,28 +51,21 @@ export function MessageList({
   onOpenMessages,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const lastCountRef = useRef(0);
-
-  const lastMessage = messages[messages.length - 1];
-  const lastMessageLength = lastMessage?.content?.length ?? 0;
 
   useEffect(() => {
-    const el = bottomRef.current;
-    if (!el) return;
-    const scroller = el.closest('main');
-    const isNewUserMessage =
-      messages.length > lastCountRef.current && lastMessage?.role === 'user';
-    lastCountRef.current = messages.length;
-    if (!scroller || isNewUserMessage) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      return;
-    }
-    const distanceFromBottom =
-      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-    if (distanceFromBottom < 260) {
-      el.scrollIntoView({ behavior: 'auto', block: 'end' });
-    }
-  }, [messages.length, lastMessageLength, lastMessage?.role]);
+    const end = bottomRef.current;
+    const main = end?.closest('main');
+    if (!main || !end?.parentElement) return;
+    let follow = true;
+    const track = () => { follow = main.scrollHeight - main.scrollTop - main.clientHeight < 110; };
+    const observer = new ResizeObserver(() => {
+      if (follow) main.scrollTop = main.scrollHeight;
+    });
+    observer.observe(end.parentElement);
+    observer.observe(main);
+    main.addEventListener('scroll', track, {passive:true});
+    return () => { observer.disconnect(); main.removeEventListener('scroll',track); };
+  }, [isLoadingConversation]);
 
   if (isLoadingConversation) {
     return <ConversationSkeleton />;
@@ -93,9 +98,9 @@ export function MessageList({
 
         const isLatest = message.id === lastMessageId;
         const activities = message.toolActivities ?? [];
-        const uiParts = (message.uiParts ?? []).filter(part =>
-          !(isLatest && message.taskIntent === 'phone_verification' &&
-            (part as { type?: string })?.type === 'PhoneVerificationCard'));
+        const replaced = isLatest && message.taskIntent ? cardsReplacedByTask[message.taskIntent] : undefined;
+        const showPart = (part: unknown) => !replaced?.includes((part as { type?: string } | null)?.type ?? '');
+        const uiParts = (message.uiParts ?? []).filter(showPart);
         const sources = message.sources ?? [];
         const suggestions = message.suggestions ?? [];
 
@@ -104,10 +109,11 @@ export function MessageList({
             key={message.id}
             content={message.content}
             isStreaming={message.isStreaming}
+            thinking={message.thinking}
             originLabel={
               message.origin === 'groq_live'
                 ? 'Senfin AI'
-                : 'Reference guidance'
+                : message.origin === 'application_state' ? 'Application status' : 'Reference guidance'
             }
             copyLabel={t.copy}
             copiedLabel={t.copied}
@@ -116,14 +122,10 @@ export function MessageList({
             onFeedback={(value) => onFeedback(message.id, value)}
             onRegenerate={() => onRegenerateMessage(message.id)}
           >
-            {activities.some((act) => act.status === 'running') && (
-              <div className="mt-2 mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
-                <span>Checking your details...</span>
-              </div>
-            )}
+            <AgentActivity key={activities.some(a=>a.status==='running') && message.isStreaming?'live':'done'}
+              steps={activities.map(a=>toolStep(a,message.isStreaming))}/>
 
-            {message.uiBlock ? (
+            {message.uiBlock && showPart(message.uiBlock) ? (
               <div className="mt-3">
                 <GenerativeUiRenderer
                   block={message.uiBlock}

@@ -35,15 +35,7 @@ export function getPermittedToolsForContext(ctx: InternalAuthorizationContext): 
       return false;
     }
     const check = authorizeToolExecution(tool, ctx);
-    // Keep read-gated onboarding tools discoverable ONLY if caller meets verification level
-    // (or explicitly allow get_verification_status / prepare_phone_verification for L1 users)
-    if (!check.allowed && tool.requiredLevel >= 2 && !ctx.phoneVerified) {
-      return false;
-    }
-    if (!check.allowed && tool.requiredLevel >= 1 && !ctx.isAuthenticated) {
-      return false;
-    }
-    return true;
+    return check.allowed;
   });
 }
 
@@ -53,7 +45,7 @@ export function buildGroqNativeTools(ctx: InternalAuthorizationContext, topic = 
   const terms = new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 2));
   const core = new Set(['get_next_action', 'get_verification_status', 'get_application_status',
     'get_required_documents', 'prepare_document_upload', 'prepare_phone_verification',
-    'search_cds_knowledge', 'search_senfin_knowledge', 'get_pending_task']);
+    'search_cds_knowledge', 'search_senfin_knowledge', 'get_pending_task', 'lookup_bank_routing_codes']);
   const score = (name: string) => core.has(name) ? 100 :
     name.split('_').filter(word => terms.has(word)).length;
   return getPermittedToolsForContext(ctx)

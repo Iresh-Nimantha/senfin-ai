@@ -13,24 +13,13 @@ export function resolvePendingTask(params: {
   nowIso?: string;
 }): PendingTaskRef | null {
   const nowIso = params.nowIso ?? new Date().toISOString();
-  const { routing, currentPendingTask, hasApplication, phoneVerified } = params;
+  const { routing, currentPendingTask, hasApplication } = params;
 
   if (routing.primaryIntent === 'registration_start' && !hasApplication) {
     return {
-      taskType: phoneVerified ? 'registration_start' : 'phone_verification',
-      stage: phoneVerified ? 'document_collection' : 'identity_contact',
-      summary: phoneVerified
-        ? 'Start CDS account registration'
-        : 'Verify Sri Lankan mobile number before starting registration',
-      createdAtIso: nowIso,
-    };
-  }
-
-  if (routing.primaryIntent === 'phone_verification' && !phoneVerified) {
-    return {
-      taskType: 'phone_verification',
-      stage: 'identity_contact',
-      summary: 'Verify Sri Lankan mobile number via SMS OTP',
+      taskType: 'registration_start',
+      stage: 'document_collection',
+      summary: 'Prepare CDS application',
       createdAtIso: nowIso,
     };
   }

@@ -1,3 +1,5 @@
+import { activeDocument, documentSlot, evidenceSources, scanReadiness, type DocumentSlotRecord } from '../../lib/documents/slots';
+import { AgentActivity, type Step } from '../AgentActivity';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import {
@@ -32,6 +34,9 @@ import { CameraCaptureModal } from './CameraCaptureModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { EvidenceViewerModal } from './EvidenceViewerModal';
 import { SmartDefaultsReviewCard } from '../reconciliation/SmartDefaultsReviewCard';
+import { useIntake } from '../../contexts/Intake';
+import { DraftStatus } from '../IntakePanel';
+import { scanFile, type Draft } from '../../lib/documents/scan';
 
 type QueueItemState =
   | 'waiting'
@@ -55,6 +60,7 @@ interface QueuedDocumentItem {
   uploadProgress: number | null;
   message: string | null;
   documentId: string | null;
+  replacementFor?: { id: string; documentId: string | null };
   requiresConfirmation: boolean;
 }
 
@@ -63,7 +69,7 @@ interface DocumentCollectionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   authenticated: boolean;
-  phoneVerified: boolean;
+  emailVerified: boolean;
   applicationId: string | null;
   uploadsEnabled: boolean;
   language: SupportedLang;
@@ -74,6 +80,8 @@ interface DocumentCollectionDialogProps {
 }
 
 const DOC_TYPE_LABELS: Readonly<Record<ClientDocumentType, Record<SupportedLang, string>>> = {
+  passport_bio: { en: 'Passport information page', si: 'Passport information page', ta: 'Passport information page' },
+  company_registration: { en: 'Company registration certificate', si: 'Company registration certificate', ta: 'Company registration certificate' },
   nic_front: {
     en: 'NIC (front)',
     si: 'ජාතික හැඳුනුම්පත (ඉදිරිපස)',
@@ -84,6 +92,8 @@ const DOC_TYPE_LABELS: Readonly<Record<ClientDocumentType, Record<SupportedLang,
     si: 'ජාතික හැඳුනුම්පත (පිටුපස)',
     ta: 'தேசிய அடையாள அட்டை (பின்பக்கம்)',
   },
+  bank_statement: { en: 'Bank statement', si: 'බැංකු ප්‍රකාශනය', ta: 'வங்கி அறிக்கை' },
+  bank_passbook: { en: 'Bank passbook', si: 'බැංකු පොත', ta: 'வங்கி கணக்குப் புத்தகம்' },
   bank_proof: {
     en: 'Bank document',
     si: 'බැංකු ලේඛනය',
@@ -99,6 +109,7 @@ const DOC_TYPE_LABELS: Readonly<Record<ClientDocumentType, Record<SupportedLang,
     si: 'සෙල්ෆි (කොන්දේසි සහිත)',
     ta: 'செல்ஃபி (நிபந்தனைக்குட்பட்ட)',
   },
+  tin_evidence: { en: 'TIN evidence (if needed)', si: 'TIN', ta: 'TIN' },
   broker_requested: {
     en: 'Broker requested',
     si: 'තැරැව්කරු ඉල්ලා සිටි ලේඛනය',
@@ -106,29 +117,58 @@ const DOC_TYPE_LABELS: Readonly<Record<ClientDocumentType, Record<SupportedLang,
   },
 };
 
-function DocumentTarget({ label, count, onFiles, onCamera, onReject }: {
-  label: string; count: number; onFiles: (files: File[]) => void;
-  onCamera: () => void; onReject: () => void;
+function DocumentTarget({
+  label,
+  count,
+  onFiles,
+  onCamera,
+  onReject,
+}: {
+  label: string;
+  count: number;
+  onFiles: (files: File[]) => void;
+  onCamera: () => void;
+  onReject: () => void;
 }) {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    multiple: true, maxFiles: 10,
-    accept: { 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'], 'application/pdf': ['.pdf'] },
+    multiple: false,
+    maxFiles: 1,
+    accept: {
+      'image/jpeg': ['.jpg', '.jpeg'],
+      'image/png': ['.png'],
+      'image/webp': ['.webp'],
+      'application/pdf': ['.pdf'],
+    },
     onDrop: (files, rejected) => {
-      if (files.length) onFiles(files);
+      if (files.length === 1 && !rejected.length) onFiles(files);
       if (rejected.length) onReject();
     },
   });
   return (
-    <div className={cn('relative rounded-xl border border-dashed bg-surface transition-colors hover:border-primary',
-      isDragActive || count ? 'border-primary bg-accent/50' : 'border-border')}>
-      <div {...getRootProps({ role: 'button', 'aria-label': 'Choose ' + label })} className="cursor-pointer rounded-xl p-3 focus-visible:ring-2 focus-visible:ring-primary">
+    <div
+      className={cn(
+        'relative rounded-xl border border-dashed bg-surface transition-colors hover:border-primary',
+        isDragActive || count ? 'border-primary bg-accent/50' : 'border-border',
+      )}
+    >
+      <div
+        {...getRootProps({ role: 'button', 'aria-label': (count ? 'Replace ' : 'Choose ') + label })}
+        className="cursor-pointer rounded-xl p-3 focus-visible:ring-2 focus-visible:ring-primary"
+      >
         <input {...getInputProps()} aria-label={label} />
         <Upload className="mb-3 h-4 w-4 text-primary" aria-hidden="true" />
         <p className="text-sm font-medium">{label}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{isDragActive ? 'Drop here' : count ? count + ' selected · Add more' : 'Drop or choose files'}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {isDragActive ? 'Drop here' : count ? 'Replace document' : 'Drop or choose one file'}
+        </p>
       </div>
-      <button type="button" aria-label={'Take photo for ' + label} title="Take photo" onClick={onCamera}
-        className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
+      <button
+        type="button"
+        aria-label={(count ? 'Replace with photo for ' : 'Take photo for ') + label}
+        title="Take photo"
+        onClick={onCamera}
+        className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
         <Camera className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
@@ -140,23 +180,233 @@ export function DocumentCollectionDialog({
   open,
   onOpenChange,
   authenticated,
-  phoneVerified,
+  emailVerified,
   applicationId,
   uploadsEnabled,
   language,
   onOpenSignIn,
-  onOpenProfile,
-  onOpenReadiness,
   onDocumentsChanged,
 }: DocumentCollectionDialogProps) {
   const [selectedType, setSelectedType] = useState<ClientDocumentType>('nic_front');
   const [queue, setQueue] = useState<QueuedDocumentItem[]>([]);
+  const [uploaded, setUploaded] = useState<DocumentSlotRecord[]>([]);
   const [dropError, setDropError] = useState('');
   const [cameraOpen, setCameraOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState<QueuedDocumentItem | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [bankRegistryPending, setBankRegistryPending] = useState(true);
+  const intake = useIntake();
+  const batch = scanReadiness(intake.draft, queue, uploaded);
+  const [allowGroq, setAllowGroq] = useState(false);
+  const [groqAvailable, setGroqAvailable] = useState(false);
+  useEffect(() => {
+    if (!open) { setAllowGroq(false); return; }
+    fetch('/api/intake/analysis', {cache:'no-store'}).then(r => r.json())
+      .then(data => setGroqAvailable(data.enabled === true)).catch(() => setGroqAvailable(false));
+  }, [open]);
+  const running = useRef<AbortController | null>(null);
+  const urls = useRef(new Set<string>());
+  const [progress, setProgress] = useState('');
+  const [reports, setReports] = useState<
+    Record<string, { keys: string[]; message: string; complete: boolean }>
+  >({});
+  useEffect(
+    () => () => {
+      running.current?.abort();
+      urls.current.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [reviewPending, finish] = useState('');
+  const marker = 'senfin:local-scan:' + intake.owner;
+  const [interrupted, flag] = useState(() => {
+    try {
+      return !!sessionStorage.getItem(marker);
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (!progress) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [!!progress]);
+  useEffect(() => {
+    if (!reviewPending || intake.status !== 'Saved') return;
+    finish('');
+    try {
+      sessionStorage.removeItem(marker);
+    } catch {}
+    intake.announceScan(reviewPending);
+    intake.show('Application');
+    onOpenChange(false);
+  }, [reviewPending, intake.status, marker, intake.show, onOpenChange]);
+  async function analyze(items: QueuedDocumentItem[]) {
+    if (!batch.ready || intake.status !== 'Saved' || running.current || !authenticated) return;
+    let success = false;
+    const outcomes: string[] = [];
+    let failed = false;
+    flag(false);
+    try {
+      sessionStorage.setItem(marker, 'active');
+    } catch {}
+    const tasks = items.filter(
+      (i) =>
+        i.preliminary?.ok &&
+        !reports[i.id]?.complete &&
+        !['selfie', 'broker_requested'].includes(i.documentType),
+    );
+    setSteps(
+      tasks.map((i) => ({
+        label: 'Reading ' + DOC_TYPE_LABELS[i.documentType][language],
+        status: 'pending',
+      })),
+    );
+    const mark = (item: QueuedDocumentItem, status: Step['status']) =>
+      setSteps((prev) =>
+        prev.map((step, index) => (tasks[index] === item ? { ...step, status } : step)),
+      );
+    const ctl = new AbortController();
+    running.current = ctl;
+    const signal = ctl.signal;
+    try {
+      const ordered = [...items].sort(
+        (a, b) => Number(b.documentType === 'nic_front') - Number(a.documentType === 'nic_front'),
+      );
+      for (const item of ordered) {
+        if (signal.aborted) break;
+        if (!item.preliminary?.ok || reports[item.id]?.complete || ['needs_confirmation','needs_replacement'].includes(item.state)) continue;
+        started.current.add(item.id);
+        const found = new Set<string>();
+        const replacement: Draft = {};
+        const pages = new Map<number, string>();
+        const checkWithGroq = allowGroq && groqAvailable &&
+          !['passport_bio','company_registration'].includes(item.documentType);
+        let analysisNote = 'Local scan · ';
+        const report = (message: string, complete = false) =>
+          setReports((prev) => ({ ...prev, [item.id]: { keys: [...found], message, complete } }));
+        if (['selfie', 'broker_requested'].includes(item.documentType)) {
+          report('Requires staff review. No automated identity check.', true);
+          continue;
+        }
+        const update = (msg: string) => {
+          if (!signal.aborted) setProgress(DOC_TYPE_LABELS[item.documentType].en + ' · ' + msg);
+        };
+        mark(item, 'running');
+        update('Checking file…');
+        const timer = setTimeout(() => ctl.abort(), 120000);
+        try {
+          await Promise.race([
+            scanFile(item.file, item.documentType, signal, update, (fields) => {
+              if (signal.aborted) return;
+              for (const [key, c] of Object.entries(fields)) {
+                found.add(key);
+                c.source += ' · ' + item.id.slice(-6);
+              }
+              for (const [key, value] of Object.entries(fields)) {
+                  const previous = replacement[key];
+                  if (!previous) replacement[key] = value;
+                  else if (previous.value !== value.value && !previous.conflict) {
+                    replacement[key] = {
+                      ...previous,
+                      conflict: value.value,
+                      alternativeSource: value.source,
+                      alternativePage: value.page,
+                      alternativeOriginal: value.original,
+                    };
+                  }
+              }
+              report('Reading…');
+            }, checkWithGroq ? page => {
+              if (item.documentType.startsWith('bank_') && page.pageNumber !== 1) return;
+              if (page.text.length > (pages.get(page.pageNumber)?.length ?? 0))
+                pages.set(page.pageNumber, page.text);
+            } : undefined),
+            new Promise<never>((_, reject) =>
+              signal.addEventListener('abort', () => reject(Error()), { once: true }),
+            ),
+          ]);
+          if (checkWithGroq && pages.size && !signal.aborted) {
+            update('Checking extracted text with Groq…');
+            try {
+              const response = await fetch('/api/intake/analysis', {
+                method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ owner: intake.owner, type: item.documentType, consent: true,
+                  pages: Array.from(pages, ([pageNumber, text]) => ({ pageNumber, text })) }),
+              });
+              if (!response.ok) throw Error();
+              const { suggestions } = await response.json() as {suggestions: Draft};
+              for (const [key, candidate] of Object.entries(suggestions)) {
+                if (replacement[key]) continue;
+                replacement[key] = { ...candidate, source: candidate.source + ' · ' + item.id.slice(-6) };
+                found.add(key);
+              }
+              analysisNote = 'Groq and local scan · ';
+            } catch {
+              signal.throwIfAborted();
+              analysisNote = 'Groq unavailable. Local scan · ';
+            }
+          }
+          if (found.size && !signal.aborted) {
+            const existingSources = evidenceSources(intake.draft, item.documentType);
+            if (existingSources.length) intake.replaceEvidence(replacement, existingSources);
+            else intake.add(replacement);
+            setQueue((prev) =>
+              prev.map(row => row.id === item.id && row.documentId ? { ...row, replacementFor: undefined } : row),
+            );
+          }
+          if (found.size) success = true;
+          else failed = true;
+          mark(item, found.size ? 'completed' : 'failed');
+          const incomplete =
+            item.documentType === 'nic_front'
+              ? !found.has('nic_number') || !found.has('full_legal_name')
+              : ['bank_proof', 'bank_statement', 'bank_passbook'].includes(item.documentType) &&
+                (!found.has('dividend_bank_account') || !found.has('bank_name'));
+          if (found.size) outcomes.push(DOC_TYPE_LABELS[item.documentType].en + ' · ' + analysisNote +
+            found.size + ' fields' + (incomplete ? ' (partial scan)' : ''));
+          report(
+            analysisNote + (incomplete && found.size
+              ? 'Partial scan. Retake in good light with all edges visible or enter missing details in your draft.'
+              : found.size
+                ? found.size + ' fields found · Check each value'
+                : 'No supported fields found. Check the document type or try a clearer copy.'),
+            found.size > 0,
+          );
+        } catch {
+          failed = true;
+          mark(item, signal.aborted ? 'cancelled' : 'failed');
+          report(
+            signal.aborted
+              ? item.replacementFor
+                ? 'Scan stopped. The earlier document is still available.'
+                : 'Scan stopped. Review any partial results.'
+              : 'Cannot read file. Try an unlocked PDF (up to 10 pages) or a clearer photo.',
+          );
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    } finally {
+      if (signal.aborted)
+        setSteps((prev) =>
+          prev.map((s) => (s.status === 'pending' ? { ...s, status: 'cancelled' } : s)),
+        );
+      if (success && !failed && !signal.aborted) finish('Scan complete. ' + outcomes.join(' • ') + '.');
+      else
+        try {
+          sessionStorage.removeItem(marker);
+        } catch {}
+      running.current = null;
+      setProgress('');
+    }
+  }
   const [extractionCaps, setExtractionCaps] = useState<{
     tesseractAvailable: boolean;
     availableOcrLanguages: string[];
@@ -196,7 +446,25 @@ export function DocumentCollectionDialog({
       });
   }, [open]);
 
-  const canUploadLive = authenticated && phoneVerified && Boolean(applicationId) && uploadsEnabled;
+  const canUploadLive = authenticated && emailVerified && Boolean(applicationId) && uploadsEnabled;
+
+  useEffect(() => {
+    if (!open || !canUploadLive || !applicationId) return;
+    const controller = new AbortController();
+    fetch('/api/applications/' + encodeURIComponent(applicationId) + '/documents', {
+      signal: controller.signal, cache: 'no-store',
+    }).then(async response => {
+      if (!response.ok) throw Error();
+      const { documents } = await response.json();
+      if (!controller.signal.aborted && Array.isArray(documents)) setUploaded(documents);
+    }).catch(() => {
+      if (!controller.signal.aborted) setDropError('Could not check uploaded documents. Reopen to retry.');
+    });
+    return () => controller.abort();
+  }, [open, applicationId, canUploadLive]);
+  const occupied = (type: string) => Number(!!activeDocument(uploaded, type) ||
+    queue.some(item => documentSlot(item.documentType) === documentSlot(type)) ||
+    evidenceSources(intake.draft, type).length > 0);
 
   // Cleanup object URLs when dialog unmounts
   useEffect(() => {
@@ -210,10 +478,19 @@ export function DocumentCollectionDialog({
 
   const addFilesToQueue = useCallback(
     async (files: File[], explicitType: ClientDocumentType) => {
-      const additions: QueuedDocumentItem[] = files.slice(0, 10).map((file) => {
+      if (files.length !== 1 || running.current) return;
+      const slot = documentSlot(explicitType);
+      const prior = queue.find(row => documentSlot(row.documentType) === slot);
+      if (prior && ['uploading','finalizing','validating'].includes(prior.state)) return setDropError('Wait for this file to finish before replacing it.');
+      const live = activeDocument(uploaded, explicitType);
+      const replacementFor = prior?.documentId ? { id: prior.id, documentId: prior.documentId }
+        : prior?.replacementFor ?? (live ? { id: live.id, documentId: live.id }
+        : prior || evidenceSources(intake.draft, explicitType).length ? { id: prior?.id ?? slot, documentId: null } : undefined);
+      const additions: QueuedDocumentItem[] = files.map((file) => {
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const docType = explicitType;
         const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
+        if (previewUrl) urls.current.add(previewUrl);
         return {
           id,
           file,
@@ -224,11 +501,16 @@ export function DocumentCollectionDialog({
           uploadProgress: null,
           message: 'Running preliminary checks...',
           documentId: null,
+          replacementFor,
           requiresConfirmation: false,
         };
       });
 
-      setQueue((prev) => [...additions, ...prev]);
+      if (prior?.previewUrl) {
+        URL.revokeObjectURL(prior.previewUrl);
+        urls.current.delete(prior.previewUrl);
+      }
+      setQueue(prev => [...additions, ...prev.filter(row => documentSlot(row.documentType) !== slot)]);
 
       for (const item of additions) {
         const check = await runClientPreliminaryValidation(item.file, item.documentType);
@@ -246,22 +528,22 @@ export function DocumentCollectionDialog({
             return {
               ...q,
               preliminary: check,
-              state: canUploadLive ? 'waiting' : 'blocked_gate',
-              message: canUploadLive
-                ? check.warnings[0] ?? 'Ready to upload securely.'
+              state: canUploadLive && !['passport_bio', 'company_registration', 'tin_evidence'].includes(item.documentType) ? 'waiting' : 'blocked_gate',
+              message: ['passport_bio', 'company_registration', 'tin_evidence'].includes(item.documentType) ? 'Ready to analyze locally.' : canUploadLive
+                ? (check.warnings[0] ?? 'Ready to upload securely.')
                 : !authenticated
                   ? 'Sign in with Google to upload securely.'
-                  : !phoneVerified
-                    ? 'Verify your mobile number via OTP first.'
+                  : !emailVerified
+                    ? 'Use the private draft scanner. Live upload is unavailable.'
                     : !applicationId
-                      ? 'Initialize your CDS draft application first.'
-                      : 'Live storage upload remains gated pending security audit.',
+                      ? 'Ready to analyze.'
+                      : 'Private uploads paused.',
             };
           }),
         );
       }
     },
-    [applicationId, authenticated, canUploadLive, phoneVerified],
+    [applicationId, authenticated, canUploadLive, emailVerified, queue, uploaded, intake.draft],
   );
 
   const uploadSingleItem = async (item: QueuedDocumentItem) => {
@@ -272,7 +554,8 @@ export function DocumentCollectionDialog({
             ? {
                 ...q,
                 state: 'blocked_gate',
-                message: 'Live upload is currently gated until authentication, phone verification, and security checks clear.',
+                message:
+                  'Live upload is currently gated until live access is enabled.',
               }
             : q,
         ),
@@ -283,7 +566,12 @@ export function DocumentCollectionDialog({
     setQueue((prev) =>
       prev.map((q) =>
         q.id === item.id
-          ? { ...q, state: 'uploading', uploadProgress: 0, message: 'Requesting authorized upload link...' }
+          ? {
+              ...q,
+              state: 'uploading',
+              uploadProgress: 0,
+              message: 'Requesting authorized upload link...',
+            }
           : q,
       ),
     );
@@ -298,6 +586,7 @@ export function DocumentCollectionDialog({
           originalFilename: item.file.name,
           mimeType: item.file.type || 'application/octet-stream',
           byteSize: item.file.size,
+          replacesDocumentId: item.replacementFor?.documentId ?? activeDocument(uploaded, item.documentType)?.id,
         }),
       });
       const intentData = (await intentResp.json()) as {
@@ -333,9 +622,7 @@ export function DocumentCollectionDialog({
             const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
             setQueue((prev) =>
               prev.map((q) =>
-                q.id === item.id
-                  ? { ...q, uploadProgress: pct, message: `Uploading... ${pct}%` }
-                  : q,
+                q.id === item.id ? { ...q, uploadProgress: pct, message: `Uploading... ${pct}%` } : q,
               ),
             );
           }
@@ -359,7 +646,12 @@ export function DocumentCollectionDialog({
       setQueue((prev) =>
         prev.map((q) =>
           q.id === item.id
-            ? { ...q, state: 'finalizing', uploadProgress: null, message: 'Verifying file signature, quality, and classification...' }
+            ? {
+                ...q,
+                state: 'finalizing',
+                uploadProgress: null,
+                message: 'Verifying file signature, quality, and classification...',
+              }
             : q,
         ),
       );
@@ -397,6 +689,8 @@ export function DocumentCollectionDialog({
       }
 
       const doc = completeData.document;
+      setUploaded(prev => [{ id: doc.id, documentType: item.documentType, isActive: true },
+        ...prev.filter(row => documentSlot(row.documentType) !== documentSlot(item.documentType))]);
       setQueue((prev) =>
         prev.map((q) =>
           q.id === item.id
@@ -435,6 +729,21 @@ export function DocumentCollectionDialog({
     }
   };
 
+  // Scan each accepted batch once. Manual retry remains available for unreadable pages.
+  const started = useRef(new Set<string>());
+  useEffect(() => {
+    if (!open || !batch.ready || intake.status !== 'Saved' || running.current || reviewPending || cameraOpen) return;
+    const pending = queue.filter(row => row.preliminary?.ok && !started.current.has(row.id) &&
+      !reports[row.id]?.complete && !['selfie','broker_requested'].includes(row.documentType) &&
+      (row.state === 'ready_for_extraction' || row.state === 'blocked_gate'));
+    if (!pending.length) return;
+    const timer = setTimeout(() => {
+      pending.forEach(row => started.current.add(row.id));
+      void analyze(pending);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [batch.ready, cameraOpen, queue, open, intake.status, reviewPending, reports, progress, allowGroq, groqAvailable]);
+
   // Bounded concurrency (2 simultaneous uploads)
   const handleUploadAll = async () => {
     const pending = queue.filter((q) => q.state === 'waiting');
@@ -443,14 +752,22 @@ export function DocumentCollectionDialog({
     }
   };
 
-  const handleConfirmClassification = async (item: QueuedDocumentItem, confirmedType: ClientDocumentType) => {
+  const handleConfirmClassification = async (
+    item: QueuedDocumentItem,
+    confirmedType: ClientDocumentType,
+  ) => {
     if (!item.documentId) return;
+    if (documentSlot(confirmedType) !== documentSlot(item.documentType) && occupied(confirmedType)) {
+      setDropError('This document type already has a file. Choose Replace on that file.');
+      return;
+    }
     const resp = await fetch(`/api/documents/${item.documentId}/confirm-classification`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirmedDocumentType: confirmedType, confirm: true }),
     });
     if (resp.ok) {
+      setUploaded(prev => prev.map(row => row.id === item.documentId ? {...row, documentType: confirmedType} : row));
       setQueue((prev) =>
         prev.map((q) =>
           q.id === item.id
@@ -485,53 +802,203 @@ export function DocumentCollectionDialog({
   const content = (
     <>
       <DialogHeader>
-            <Title className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-              Add documents
-            </Title>
-            <Description>
-              {canUploadLive ? 'Review your files before uploading them privately.' : 'Preview only. Files stay on this device.'}
-            </Description>
-          </DialogHeader>
+        <Title className="flex items-center gap-2 text-base">
+          <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+          Add documents
+        </Title>
+        <Description>
+          {canUploadLive
+            ? 'Review your files before uploading them privately.'
+            : 'Select one file per document. We’ll scan them together when the set is complete.'}
+        </Description>
+      </DialogHeader>
 
+      {interrupted && (
+        <p role="alert">
+          A previous local scan was interrupted. Check your saved draft and choose any unfinished files
+          again.
+        </p>
+      )}
+      {progress || reviewPending ? (
+        <div className="grid gap-4 py-5 text-center">
+          <div className="scan-sheet">
+            {progress ? <FileText size={60} /> : <CheckCircle2 size={60} className="activity-check" />}
+          </div>
+          <p role="status" className="text-sm font-medium">
+            {progress ? 'Analyzing · ' + progress : 'Scan complete · Checking saved details'}
+          </p>
+          <progress aria-label="Document processing" className="mx-auto w-2/3 accent-primary" />
+          <p className="text-xs text-muted-foreground">
+            Please don't leave this page while your documents are being processed.
+          </p>
+          <div className="mx-auto text-left">
+            <AgentActivity key={progress ? 'reading' : 'done'} steps={steps} />
+          </div>
+          <DraftStatus />
+          <Button
+            variant="outline"
+            onClick={() => (progress ? running.current?.abort() : finish(''))}
+          >
+            {progress ? 'Cancel scan' : 'Return to files'}
+          </Button>
+        </div>
+      ) : (
+        <>
           {!canUploadLive && (
             <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-xs">
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="flex-1">
-                {!authenticated ? 'Sign in to continue.' : !phoneVerified ? 'Verify your mobile number in Profile.'
-                  : !applicationId ? 'Start a CDS application to attach files.' : 'Uploads are currently paused.'}
+                {!authenticated
+                  ? 'Sign in to continue.'
+                  : !emailVerified
+                    ? 'Scan documents here to prepare your private draft.'
+                    : !applicationId
+                      ? 'Prepare your private draft here.'
+                      : 'Uploads are currently paused.'}
               </span>
-              {!authenticated ? <Button size="sm" onClick={onOpenSignIn}>Sign in</Button>
-                : !phoneVerified ? <Button size="sm" onClick={onOpenProfile}>Open profile</Button>
-                : !uploadsEnabled && <Button size="sm" variant="ghost" onClick={onOpenReadiness}>Why?</Button>}
+              {!authenticated ? (
+                <Button size="sm" onClick={onOpenSignIn}>
+                  Sign in
+                </Button>
+              ) : null}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {(Object.keys(DOC_TYPE_LABELS) as ClientDocumentType[]).map(type => (
-              <DocumentTarget key={type} label={DOC_TYPE_LABELS[type][language]}
-                count={queue.filter(item => item.documentType === type).length}
-                onCamera={() => { setSelectedType(type); setCameraOpen(true); }}
-                onFiles={files => { setDropError(''); setSelectedType(type); void addFilesToQueue(files, type); }}
-                onReject={() => setDropError('Choose up to 10 JPG, PNG, WebP or PDF files at a time.')} />
+          <div role="status" className="rounded-xl bg-accent p-3 text-sm">
+            <p className="font-medium">Documents ready · {batch.required.length - batch.missing.length} of {batch.required.length}</p>
+            {batch.missing.length > 0
+              ? <p>Waiting for {batch.missing.map(slot => DOC_TYPE_LABELS[slot as ClientDocumentType].en).join(', ')}.</p>
+              : batch.blocked ? <p>Finish uploading or replace flagged files before scanning.</p>
+              : <p>All required documents are present.</p>}
+            <p className="text-xs">A bank statement or passbook counts as bank proof. Scanning waits for every selected file.</p>
+          </div>
+          {groqAvailable && intake.ready && (
+            <label className="flex gap-2 rounded-xl border p-3 text-sm">
+              <input type="checkbox" checked={allowGroq} onChange={e => setAllowGroq(e.target.checked)} />
+              Also send extracted text to Groq for this scan. It may contain identity, address and bank details.
+            </label>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {(
+              [
+                ...(intake.draft.applicant_category?.value === 'foreign_individual' || intake.draft.residency?.value === 'Non-resident'
+                    ? ['passport_bio']
+                    : intake.draft.applicant_category?.value === 'local_company'
+                      ? ['company_registration']
+                      : ['nic_front', 'nic_back']),
+
+                'bank_statement',
+                'bank_passbook',
+                'selfie',
+              ] as ClientDocumentType[]
+            ).map((type) => (
+              <DocumentTarget
+                key={type}
+                label={DOC_TYPE_LABELS[type][language]}
+                count={occupied(type)}
+                onCamera={() => {
+                  setSelectedType(type);
+                  setCameraOpen(true);
+                }}
+                onFiles={(files) => {
+                  setDropError('');
+                  setSelectedType(type);
+                  void addFilesToQueue(files, type);
+                }}
+                onReject={() => setDropError('Choose one JPG, PNG, WebP or PDF per document. Use Replace to change it.')}
+              />
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">JPG, PNG, WebP or PDF · 10 MB each · Selfies up to 5 MB</p>
-          {dropError && <p role="alert" className="text-xs text-destructive">{dropError}</p>}
+          <details className="text-sm" open={batch.missing.some(slot => ['address_proof','tin_evidence'].includes(slot)) || undefined}>
+            <summary className="cursor-pointer py-2">Additional documents</summary>
+            <p className="mb-3 text-xs text-muted-foreground">For a different residential address, prepare a utility bill or bank statement from the last three months. Broker letters, contract notes and dividend warrants cannot serve as billing proof.</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {(['address_proof', 'tin_evidence', 'broker_requested'] as ClientDocumentType[])
+                .filter(
+                  (t) =>
+                    batch.required.includes(t) || t === 'broker_requested' ||
+                    (t === 'tin_evidence'
+                      ? intake.draft.tin_available?.value === 'Yes' || !!intake.draft.tin_number?.value
+                      : intake.draft.matches_nic_address?.value === 'No' ||
+                        !!intake.draft.residential_address_line1?.value),
+                )
+                .map((type) => (
+                  <DocumentTarget
+                    key={type}
+                    label={DOC_TYPE_LABELS[type][language]}
+                    count={occupied(type)}
+                    onCamera={() => {
+                      setSelectedType(type);
+                      setCameraOpen(true);
+                    }}
+                    onFiles={(files) => {
+                      setDropError('');
+                      setSelectedType(type);
+                      void addFilesToQueue(files, type);
+                    }}
+                    onReject={() =>
+                      setDropError('Choose one JPG, PNG, WebP or PDF per document. Use Replace to change it.')
+                    }
+                  />
+                ))}
+            </div>
+          </details>
+          <p className="text-xs text-muted-foreground">
+            JPG, PNG, WebP or PDF · 10 MB each · Selfies up to 5 MB
+          </p>
+          {dropError && (
+            <p role="alert" className="text-xs text-destructive">
+              {dropError}
+            </p>
+          )}
 
           {queue.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-foreground">
-                  Selected files ({queue.length})
-                </p>
+                <p className="text-xs font-semibold text-foreground">Selected files ({queue.length})</p>
                 {waitingCount > 0 && canUploadLive && (
-                  <Button size="sm" onClick={() => void handleUploadAll()}>
+                  <Button variant="outline" size="sm" onClick={() => void handleUploadAll()}>
                     Upload {waitingCount} file{waitingCount > 1 ? 's' : ''}
                   </Button>
                 )}
               </div>
 
+              {authenticated && intake.ready && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      disabled={
+                        !batch.ready || intake.status !== 'Saved' ||
+                        !queue.some(
+                          (i) =>
+                            !reports[i.id]?.complete &&
+                            !['selfie', 'broker_requested'].includes(i.documentType),
+                        )
+                      }
+                      onClick={() => void analyze(queue)}
+                    >
+                      Scan all documents
+                    </Button>
+                    <span className="text-xs">
+                      Draft only. This does not submit your CDS application.
+                    </span>
+                    {!progress && Object.values(reports).some((report) => report.keys.length > 0) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          intake.show('Review');
+                          if (!inline) onOpenChange(false);
+                        }}
+                      >
+                        Review prepared details
+                      </Button>
+                    )}
+                    <DraftStatus />
+                  </div>
+                  <AgentActivity steps={steps} />
+                </>
+              )}
               <ul className="space-y-2">
                 {queue.map((item) => (
                   <li
@@ -552,17 +1019,14 @@ export function DocumentCollectionDialog({
                       </div>
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="truncate font-semibold text-foreground">{item.file.name}</span>
+                          <span className="truncate font-semibold text-foreground">
+                            {item.file.name}
+                          </span>
                           <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                            {DOC_TYPE_LABELS[item.documentType][language]} · {formatBytes(item.file.size)}
+                            {DOC_TYPE_LABELS[item.documentType][language]} ·{' '}
+                            {formatBytes(item.file.size)}
                           </span>
                         </div>
-                        {item.preliminary?.widthPx && item.preliminary?.heightPx && (
-                          <p className="text-[11px] text-muted-foreground tabular-nums">
-                            {item.preliminary.widthPx}×{item.preliminary.heightPx}px · {item.preliminary.orientation}
-                            {item.preliminary.blurHint === 'possible_blur' ? ' · Possible blur' : ''}
-                          </p>
-                        )}
                         <p
                           className={cn(
                             'flex items-center gap-1.5 text-[11px]',
@@ -579,14 +1043,26 @@ export function DocumentCollectionDialog({
                           {item.state === 'ready_for_extraction' && (
                             <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                           )}
-                          {(item.state === 'needs_replacement' || item.state === 'blocked_gate' || item.state === 'failed') && (
+                          {(item.state === 'needs_replacement' ||
+                            item.state === 'blocked_gate' ||
+                            item.state === 'failed') && (
                             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                           )}
-                          <span>{item.message}</span>
+                          <span role="status">
+                            {item.state === 'uploading'
+                              ? 'Uploading…'
+                              : item.state === 'finalizing'
+                                ? 'Verifying upload…'
+                                : item.state === 'ready_for_extraction'
+                                  ? 'Uploaded'
+                                  : item.state === 'failed' && item.preliminary?.ok
+                                    ? 'Upload failed. Try again.'
+                                    : item.state==='needs_replacement'?'Please replace this document.':item.state==='needs_confirmation'?'Confirm the document type.':item.message}
+                          </span>
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
-                        {item.previewUrl && (
+                        {item.preliminary?.ok && (item.previewUrl || item.file.type === "application/pdf") && (
                           <button
                             type="button"
                             onClick={() => setPreviewItem(item)}
@@ -596,18 +1072,22 @@ export function DocumentCollectionDialog({
                             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         )}
-                        {(item.state === 'failed' || item.state === 'cancelled') && item.preliminary?.ok && canUploadLive && (
-                          <button
-                            type="button"
-                            onClick={() => void uploadSingleItem(item)}
-                            aria-label={`Retry ${item.file.name}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        )}
+                        {(item.state === 'failed' || item.state === 'cancelled') &&
+                          item.preliminary?.ok &&
+                          canUploadLive && (
+                            <button
+                              type="button"
+                              onClick={() => void uploadSingleItem(item)}
+                              aria-label={`Retry ${item.file.name}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
                         <button
                           type="button"
+                          disabled={!!progress}
+                          hidden={!!item.documentId || !!reports[item.id]?.complete}
                           onClick={() => handleRemove(item.id)}
                           aria-label={`Remove ${item.file.name}`}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive cursor-pointer"
@@ -617,6 +1097,40 @@ export function DocumentCollectionDialog({
                       </div>
                     </div>
 
+                    {item.preliminary?.warnings.map((w) => (
+                      <p key={w}>{w}</p>
+                    ))}
+                    {authenticated && intake.ready && item.preliminary?.ok && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="cursor-pointer underline">
+                          Replace
+                          <input
+                            type="file"
+                            className="sr-only"
+                            aria-label={'Replace ' + item.file.name}
+                            disabled={!!progress || item.state === 'uploading' || item.state === 'finalizing'}
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (file) {
+                                void addFilesToQueue(
+                                  [file],
+                                  item.documentType,
+
+                                );
+                              }
+                            }}
+                          />
+                        </label>
+                        <span role="status">
+                          {reports[item.id]?.message ??
+                            (item.replacementFor
+                              ? 'Replacement selected. Analyze to compare it with the earlier file.'
+                              : '')}
+                        </span>
+                      </div>
+                    )}
                     {item.state === 'uploading' && typeof item.uploadProgress === 'number' && (
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <div
@@ -632,18 +1146,23 @@ export function DocumentCollectionDialog({
                           Please confirm this document type:
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                          {(['bank_proof', 'address_proof', 'nic_front', 'nic_back'] as ClientDocumentType[]).map(
-                            (opt) => (
-                              <Button
-                                key={opt}
-                                size="sm"
-                                variant={opt === item.documentType ? 'default' : 'outline'}
-                                onClick={() => void handleConfirmClassification(item, opt)}
-                              >
-                                {DOC_TYPE_LABELS[opt][language]}
-                              </Button>
-                            ),
-                          )}
+                          {(
+                            [
+                              'bank_proof',
+                              'address_proof',
+                              'nic_front',
+                              'nic_back',
+                            ] as ClientDocumentType[]
+                          ).map((opt) => (
+                            <Button
+                              key={opt}
+                              size="sm"
+                              variant={opt === item.documentType ? 'default' : 'outline'}
+                              onClick={() => void handleConfirmClassification(item, opt)}
+                            >
+                              {DOC_TYPE_LABELS[opt][language]}
+                            </Button>
+                          ))}
                         </div>
                       </div>
                     )}
@@ -653,19 +1172,32 @@ export function DocumentCollectionDialog({
             </div>
           )}
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer py-1">Document settings and privacy</summary>
+            <summary className="cursor-pointer py-1">Document privacy</summary>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => setDefaultsOpen(true)}>Smart defaults</Button>
-              <Button size="sm" variant="outline" onClick={() => setEvidenceOpen(true)}>Evidence policy</Button>
+              <Button size="sm" variant="outline" onClick={() => setDefaultsOpen(true)}>
+                How suggestions work
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setEvidenceOpen(true)}>
+                Evidence policy
+              </Button>
             </div>
           </details>
+        </>
+      )}
     </>
   );
   const panel = inline ? (
-    <section className="grid gap-3 rounded-2xl border border-border bg-background p-3">{content}</section>
+    <section className="grid gap-3 rounded-2xl border border-border bg-background p-3">
+      {content}
+    </section>
   ) : (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!progress && !reviewPending) onOpenChange(v);
+      }}
+    >
+      <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
         {content}
       </DialogContent>
     </Dialog>
@@ -683,6 +1215,8 @@ export function DocumentCollectionDialog({
       />
 
       <DocumentPreviewModal
+        key={previewItem?.id}
+        pdf={previewItem?.file.type==="application/pdf"?previewItem.file:undefined}
         open={Boolean(previewItem)}
         onOpenChange={(v) => {
           if (!v) setPreviewItem(null);
@@ -691,7 +1225,7 @@ export function DocumentCollectionDialog({
         fileName={previewItem?.file.name ?? ''}
         sizeLabel={previewItem ? formatBytes(previewItem.file.size) : ''}
         previewUrl={previewItem?.previewUrl ?? null}
-        statusLabel={previewItem?.message ?? undefined}
+        statusLabel={previewItem?.state==="uploading"?"Uploading…":undefined}
       />
 
       <EvidenceViewerModal
@@ -708,7 +1242,9 @@ export function DocumentCollectionDialog({
         candidates={[]}
         warnings={
           extractionCaps?.visionCapabilityStatus !== 'ready'
-            ? ['External Groq Vision extraction is disabled by privacy policy. Local Tesseract OCR (eng/sin/tam) and native PDF text extraction remain active.']
+            ? [
+                'External Groq Vision extraction is disabled by privacy policy. Local Tesseract OCR (eng/sin/tam) and native PDF text extraction remain active.',
+              ]
             : []
         }
       />

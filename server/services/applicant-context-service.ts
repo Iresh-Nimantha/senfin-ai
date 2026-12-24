@@ -44,32 +44,6 @@ export function buildContextualSuggestions(
     ];
   }
 
-  // Level 1 authenticated user without verified mobile contact
-  if (!context.phoneVerified && !context.hasApplication) {
-    return [
-      {
-        id: 'verify-mobile',
-        title: 'Verify my mobile number',
-        prompt: 'I want to verify my mobile number for CDS registration.',
-      },
-      {
-        id: 'verify-why',
-        title: 'Why is verification required?',
-        prompt: 'Why is mobile number verification required before opening a CDS account?',
-      },
-      {
-        id: 'verify-docs',
-        title: 'What documents will I need?',
-        prompt: 'What documents will I need for an individual CDS account?',
-      },
-      {
-        id: 'verify-senfin',
-        title: 'How do investment advisers help?',
-        prompt: 'How do broker companies and investment advisers support my CDS registration?',
-      },
-    ];
-  }
-
   if (!context.hasApplication) {
     return [
       {
@@ -128,7 +102,6 @@ export function buildContextualSuggestions(
   // Incomplete / editable application
   const nextActions: ContextualSuggestion[] = [];
   if (
-    context.phoneVerified &&
     context.allowedActions.includes('upload_documents') &&
     context.missingInformationCategories.includes('documents')
   ) {
@@ -136,12 +109,6 @@ export function buildContextualSuggestions(
       id: 'inc-upload',
       title: 'Check which documents to upload',
       prompt: 'Which documents are still needed for my CDS application?',
-    });
-  } else if (!context.phoneVerified) {
-    nextActions.push({
-      id: 'inc-verify',
-      title: 'Verify my mobile number',
-      prompt: 'I need to verify my mobile number to continue my CDS application.',
     });
   } else {
     nextActions.push({
@@ -279,23 +246,19 @@ export async function buildApplicantContext(
     if (uploadedDocumentTypes.length === 0) {
       missingInformationCategories.push('documents');
     }
-    if (!profile.phoneVerified) {
-      missingInformationCategories.push('phone_verification');
-    }
+
 
     hasAssignedAdviser = Array.isArray(adviserRes.data) && adviserRes.data.length > 0;
   }
 
   const allowedActions: string[] = ['ask_general_questions', 'manage_profile'];
-  if (!profile.phoneVerified) {
-    allowedActions.push('verify_mobile_number');
-  }
-  if (!activeApplication && profile.phoneVerified && options.liveOnboardingEnabled) {
+
+  if (!activeApplication && profile.emailVerified && options.liveOnboardingEnabled) {
     allowedActions.push('start_application');
   }
   if (
     activeApplication &&
-    profile.phoneVerified &&
+    profile.emailVerified &&
     isApplicationStatusEditableByApplicant(activeApplication.status) &&
     options.documentUploadsEnabled
   ) {
@@ -303,7 +266,7 @@ export async function buildApplicantContext(
   }
   if (
     activeApplication &&
-    profile.phoneVerified &&
+    profile.emailVerified &&
     isApplicationStatusEditableByApplicant(activeApplication.status) &&
     options.liveOnboardingEnabled
   ) {
@@ -319,13 +282,13 @@ export async function buildApplicantContext(
     userId: authUser.id,
     displayName: profile.displayName,
     preferredLanguage: profile.preferredLanguage,
-    phoneVerificationRequired: !profile.phoneVerified,
+    phoneVerificationRequired: false,
     phoneVerified: profile.phoneVerified,
     maskedPhoneNumber: profile.phoneNumber ? maskPhoneNumber(profile.phoneNumber) : null,
     phoneVerifiedAt: profile.phoneVerifiedAt,
     verificationMethod: profile.phoneVerified ? 'supabase_phone_otp' : null,
     verificationState: profile.phoneVerified ? 'verified' : 'unverified',
-    nextVerificationAction: profile.phoneVerified ? 'proceed_to_onboarding' : 'verify_mobile_number',
+    nextVerificationAction: 'proceed_to_onboarding',
     hasApplication: Boolean(activeApplication),
     applicationStatus: activeApplication?.status ?? null,
     currentStage: activeApplication ? (activeApplication.current_stage ?? activeApplication.stage) : null,

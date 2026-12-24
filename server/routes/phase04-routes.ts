@@ -658,10 +658,7 @@ export function registerPhase04Routes(app: Express): void {
       const emailAvailable = Boolean(typeof user.email === 'string' && user.email.trim());
       const emailVerified = Boolean(
         emailAvailable &&
-          ((typeof user.email_confirmed_at === 'string' &&
-            !Number.isNaN(Date.parse(user.email_confirmed_at))) ||
-            (typeof user.confirmed_at === 'string' &&
-              !Number.isNaN(Date.parse(user.confirmed_at)))),
+          typeof user.email_confirmed_at === 'string' && Number.isFinite(Date.parse(user.email_confirmed_at)),
       );
       const mapped = mapProfileFromSources({
         authUser: user,

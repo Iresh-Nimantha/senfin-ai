@@ -1,11 +1,13 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import type { ApplicantContextSummary } from '../../src/lib/auth/types';
+import { pickActiveApplication, type ApplicantContextSummary } from '../../src/lib/auth/types';
+import type { OnboardingApplicationRecord } from '../../src/lib/supabase/types';
 import { isApplicationStatusEditableByApplicant } from '../../src/lib/onboarding/stage-mapping';
 import { deriveVerificationLevel } from '../../src/lib/phone/state-machine';
 import { redactPotentialPii } from '../../src/lib/security/sanitize';
 import { buildApplicantContext, type ContextBuildOptions } from '../services/applicant-context-service';
 import type { InternalAuthorizationContext } from './authorization';
 import type { PendingTaskRef } from './response-schema';
+import type { loadPreparationProgress } from './preparation-progress';
 
 /**
  * Strictly minimized context safe to pass inside the conversational model prompt.
@@ -20,6 +22,7 @@ export interface ModelVisibleAgentContext {
   maskedPhoneNumber: string | null;
   verificationState: ApplicantContextSummary['verificationState'];
   hasApplication: boolean;
+  preparation?: Awaited<ReturnType<typeof loadPreparationProgress>> | null;
   applicationStatus: ApplicantContextSummary['applicationStatus'];
   currentStage: ApplicantContextSummary['currentStage'];
   uploadedDocumentTypes: string[];
@@ -88,14 +91,14 @@ export async function buildAgentContextBundle(params: {
   let applicationRevision: number | null = null;
 
   if (params.client && params.authUser && summary.hasApplication) {
-    const { data: appRow } = await params.client
+    const { data: applications } = await params.client
       .from('onboarding_applications')
-      .select('id, user_id')
+      .select('id, user_id, status, updated_at')
       .eq('user_id', params.authUser.id)
       .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .limit(10);
 
+    const appRow = pickActiveApplication((applications ?? []) as OnboardingApplicationRecord[]);
     if (appRow) {
       const typed = appRow as { id: string; user_id: string };
       applicationId = typed.id;

@@ -34,7 +34,7 @@ export function evaluateSubmissionReadiness(params: {
 
   if (state.phoneVerified) {
     readyItems.push('Sri Lankan mobile number verified via SMS OTP.');
-  } else {
+  } else if (state.phoneVerificationRequired !== false) {
     blockers.push({
       code: 'PHONE_VERIFICATION_REQUIRED',
       category: 'auth',

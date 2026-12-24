@@ -361,6 +361,8 @@ export async function initializeApplicationIdempotent(params: {
 
     const activeExisting = (owned.data ?? []).find(
       (app) => app.status === 'draft' || app.status === 'in_progress' || app.status === 'ready_for_review',
+    ) ?? (owned.data ?? []).find(
+      (app) => app.status === 'submitted' || app.status === 'under_review' || app.status === 'approved',
     );
     if (activeExisting) {
       if (scopedKey) {

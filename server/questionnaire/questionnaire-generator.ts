@@ -112,6 +112,7 @@ export function generateAdaptiveQuestionnaire(
 
   // Never pre-select compliance/consent/TIN defaults
   for (const template of QUESTIONNAIRE_FIELD_TEMPLATES) {
+    if (template.fieldKey === 'verified_phone_number' && input.authenticatedEmailVerified) continue;
     if (template.isComplianceQuestion && !reconciledByKey.get(template.fieldKey)?.isConfirmed) {
       const draftVal = draftEntries[template.fieldKey]?.value;
       effectiveValues[template.fieldKey] = draftVal !== undefined ? draftVal : undefined;
@@ -123,6 +124,7 @@ export function generateAdaptiveQuestionnaire(
 
   const allEvaluatedQuestions: QuestionnaireQuestion[] = [];
   for (const template of QUESTIONNAIRE_FIELD_TEMPLATES) {
+    if (template.fieldKey === 'verified_phone_number' && input.authenticatedEmailVerified) continue;
     const recField = reconciledByKey.get(template.fieldKey);
     const smartDef = isSmartDefaultProhibited(template.fieldKey)
       ? undefined

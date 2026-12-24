@@ -49,7 +49,10 @@ export function runDeterministicTextExtraction(params: {
     let matched: { value: string; line: string } | null = null;
 
     if (spec.fieldKey === 'nicNumber') {
-      const direct = fullText.match(/\b(\d{9}\s*[VXvx]|\d{12})\b/);
+      const explicit = fullText.match(/(?:^|\n)(?:nic|national identity card|identity no)(?:\s*(?:no\.?|number))?\s*[:\-]\s*(\d{9}\s*[VXvx]|\d{12})\b/iu);
+      const ambiguous = [...fullText.matchAll(/\b(\d{9}\s*[VXvx]|\d{12})\b/g)];
+      const distinct = new Set(ambiguous.map(hit=>hit[1].replace(/\s/g,'').toUpperCase()));
+      const direct = explicit ?? (distinct.size===1?ambiguous[0]:undefined);
       if (direct?.[1]) {
         const val = direct[1].replace(/\s+/g, '').toUpperCase();
         const line = lineStrings.find((l) => l.includes(direct[1])) ?? direct[1];
@@ -57,7 +60,7 @@ export function runDeterministicTextExtraction(params: {
       }
     } else if (spec.fieldKey === 'fullLegalName' || spec.fieldKey === 'accountHolderName' || spec.fieldKey === 'accountHolderOrResidentName' || spec.fieldKey === 'taxpayerName') {
       matched =
-        findLineValue(lineStrings, /(?:full\s*name|name|account\s*holder|holder\s*name|taxpayer\s*name|resident\s*name)\s*[:\-]\s*(.+)/i) ??
+        findLineValue(lineStrings, /^(?:full\s*(?:legal\s*)?name|name|account\s*holder(?:\s*name)?|holder\s*name|taxpayer\s*name|resident\s*name)\s*[:\-]\s*(.+)/i) ??
         findLineValue(lineStrings, /(?:නම|பெயர்)\s*[:\-]\s*(.+)/u);
     } else if (spec.fieldKey === 'dateOfBirth') {
       matched = findLineValue(
@@ -69,7 +72,7 @@ export function runDeterministicTextExtraction(params: {
         spec.fieldKey === 'issueDate'
           ? /(?:date\s*of\s*issue|issued?|issue\s*date)\s*[:\-]\s*(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/i
           : spec.fieldKey === 'expiryDate'
-            ? /(?:expiry|expires|valid\s*until)\s*[:\-]\s*(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/i
+            ? /(?:expiry(?:\s+date)?|date\s+of\s+expiry|expires|valid\s*until)\s*[:\-]\s*(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/i
             : /(?:statement\s*date|document\s*date|date)\s*[:\-]\s*(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/i;
       matched = findLineValue(lineStrings, label);
     } else if (spec.fieldKey === 'residentialAddress') {

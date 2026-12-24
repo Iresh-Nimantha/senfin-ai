@@ -140,11 +140,16 @@ export function CameraCaptureModal({
 
   const guidance = DOCUMENT_CAMERA_GUIDANCE[documentType][language];
   const displayTitleMap: Record<ClientDocumentType, string> = {
+    passport_bio: 'Passport information page',
+    company_registration: 'Company registration certificate',
     nic_front: 'NIC (front)',
     nic_back: 'NIC (back)',
+    bank_statement: 'bank statement',
+    bank_passbook: 'bank passbook',
     bank_proof: 'bank document',
     address_proof: 'proof of address',
     selfie: 'selfie photo',
+    tin_evidence: 'TIN evidence',
     broker_requested: 'broker-requested document',
   };
 

@@ -151,7 +151,7 @@ export const DOCUMENT_FIELD_SPECS: Readonly<
 };
 
 export function resolveFieldSpecsForDocument(documentType: string) {
-  if (documentType === 'bank_statement' || documentType === 'bank_confirmation') {
+  if (documentType === 'bank_statement' || documentType === 'bank_passbook' || documentType === 'bank_confirmation') {
     return DOCUMENT_FIELD_SPECS.bank_proof;
   }
   if (documentType === 'proof_of_address' || documentType === 'utility_bill') {

@@ -12,6 +12,8 @@ interface WelcomeScreenProps {
   authenticated?: boolean;
   authenticatedDisplayName?: string | null;
   contextualSuggestions?: ContextualSuggestion[] | null;
+  onResume?: () => void;
+  hasSavedDraft?: boolean;
   onSelectPrompt: (prompt: string) => void;
 }
 
@@ -28,7 +30,7 @@ export function WelcomeScreen({
   authenticated = false,
   authenticatedDisplayName,
   contextualSuggestions,
-  onSelectPrompt,
+  onSelectPrompt, onResume, hasSavedDraft,
 }: WelcomeScreenProps) {
   const isAuthenticated = authenticated || Boolean(authenticatedDisplayName);
   const headingText = authenticatedDisplayName
@@ -37,7 +39,12 @@ export function WelcomeScreen({
       ? `${t.welcomeAuthPrefix}.`
       : t.welcomeGuest;
 
-  const promptsToShow =
+  const promptsToShow = hasSavedDraft ? [
+    { id: "review", title: "Review answers", prompt: "Open my application" },
+    { id: "missing", title: "What’s missing?", prompt: "Show missing details" },
+    { id: "bank", title: "Bank details", prompt: "Review my bank details" },
+    { id: "address", title: "Check addresses", prompt: "Review my address" },
+  ] :
     contextualSuggestions && contextualSuggestions.length > 0 && isAuthenticated
       ? contextualSuggestions.slice(0, 4)
       : t.prompts;
@@ -67,7 +74,7 @@ export function WelcomeScreen({
       </h2>
 
       <p className="mt-2.5 max-w-md text-center text-[15px] leading-relaxed text-muted-foreground">
-        {t.welcomeSubtitle}
+        {hasSavedDraft ? 'Continue from your saved details.' : t.welcomeSubtitle}
       </p>
 
       <div
@@ -91,6 +98,10 @@ export function WelcomeScreen({
         ))}
       </div>
 
+      {onResume && <button type="button" onClick={onResume}
+        className="mt-4 min-h-11 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground focus-visible:ring-2">
+        {hasSavedDraft ? 'Continue your application' : 'Start my CDS application'}
+      </button>}
       {onLanguageChange && (
         <div
           className="mt-7 flex items-center gap-2 text-xs text-muted-foreground"

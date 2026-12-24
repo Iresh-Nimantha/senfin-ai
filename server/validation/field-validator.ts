@@ -285,6 +285,14 @@ export function validateEmailFormat(ctx: ValidationContext): ValidatorOutcome {
 }
 
 export function validatePhoneOtpVerified(ctx: ValidationContext): ValidatorOutcome {
+  if (ctx.phoneVerificationRequired === false) {
+    return {
+      status: 'not_applicable',
+      fieldKeys: ['verified_phone_number'],
+      technicalReasonCode: 'PHONE_OTP_DISABLED',
+      message: { en: 'Phone OTP is disabled.', si: 'SMS OTP අක්‍රියයි.', ta: 'SMS OTP முடக்கப்பட்டுள்ளது.' },
+    };
+  }
   if (!ctx.phoneVerified || !ctx.phoneNumber) {
     return {
       status: 'failed',

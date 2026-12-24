@@ -140,14 +140,11 @@ export function buildVerificationStatusForUser(params: {
     };
   }
 
-  const verifiedAt =
-    params.profilePhoneVerifiedAt && !Number.isNaN(Date.parse(params.profilePhoneVerifiedAt))
-      ? params.profilePhoneVerifiedAt
-      : params.authUser.phone_confirmed_at && !Number.isNaN(Date.parse(params.authUser.phone_confirmed_at))
-        ? params.authUser.phone_confirmed_at
-        : null;
-
-  const confirmedPhone = params.profilePhoneE164 || params.authUser.phone || null;
+  // Do not pair a stale profile number with a different Auth confirmation.
+  const authConfirmed = params.authUser.phone && params.authUser.phone_confirmed_at &&
+    Number.isFinite(Date.parse(params.authUser.phone_confirmed_at));
+  const verifiedAt = authConfirmed ? params.authUser.phone_confirmed_at! : null;
+  const confirmedPhone = authConfirmed ? params.authUser.phone! : params.profilePhoneE164;
   const phoneVerified = Boolean(verifiedAt && confirmedPhone);
   const pending = getPendingPhoneForUser(params.authUser.id);
   const nowMs = Date.now();

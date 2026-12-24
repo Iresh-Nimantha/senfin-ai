@@ -49,6 +49,8 @@ import type {
 import { sanitizeAssistantText, validateUiParts } from './response-validator';
 import { generateTurnSuggestions } from './suggestions';
 import { buildReferenceResolutionHint, resolvePendingTask } from './task-continuity';
+import { loadPreparationProgress, preparationProgressReply } from './preparation-progress';
+import { savedDetailsSection } from '../../src/lib/onboarding/conversation';
 import { executeAuthorizedToolCall } from './tool-executor';
 import { buildGroqNativeTools } from './tool-registry';
 import { AGENT_TOOL_CATALOG } from './tools/definitions';
@@ -98,11 +100,11 @@ function extractTextContent(content: unknown): string {
 function buildUnconfiguredPreviewReply(intent: ReturnType<typeof routeAgentIntent>['primaryIntent']): string {
   switch (intent) {
     case 'registration_start':
-      return `To start a Sri Lankan **CDS account registration**, please sign in with Google and verify your Sri Lankan mobile number via SMS OTP. Once verified, you can proceed through the five onboarding stages.\n\n*Live AI generation requires \`GROQ_API_KEY\` configured on the server.*`;
+      return 'Sign in with Google to prepare your Senfin Securities application.';
     case 'document_requirements':
       return `For a standard **individual Sri Lankan CDS account**, applicants generally prepare:\n- **National Identity Card (front & back)** or valid Passport\n- **Proof of residential address** (utility bill, bank statement, or GN certificate if different from NIC)\n- **Bank account confirmation** for settlement and dividends\n\n*Showing reference checklist because \`GROQ_API_KEY\` is not configured.*`;
     case 'phone_verification':
-      return `Verify your Sri Lankan (+94) mobile number inside **Settings → Profile → Verify mobile number**. Real SMS OTP delivery uses Supabase Auth while keeping your Google account ID unchanged.`;
+      return 'Phone OTP is disabled. Use your signed-in account to continue.';
     default:
       return `The server-side \`GROQ_API_KEY\` is not configured yet, so live LangChain.js + Groq AI responses are unavailable right now. Configure \`GROQ_API_KEY\` on the server to enable conversational AI and native tool calling.`;
   }
@@ -319,45 +321,74 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
     };
   }
 
-  // Honest unconfigured response when GROQ_API_KEY is absent
-  if (!config.groqConfigured) {
-    const reply = buildUnconfiguredPreviewReply(routing.primaryIntent);
+  const savedPreparation = supabase && authUser?.email_confirmed_at
+    ? await loadPreparationProgress(supabase, authUser.id)
+    : null;
+  ctx.modelContext.preparation = savedPreparation;
+  const requestedSection = savedDetailsSection(payload.message);
+  const progressReply = preparationProgressReply(
+    routing.primaryIntent, savedPreparation, ctx.summary.applicationStatus, config.liveOnboardingEnabled, requestedSection,
+  );
+  if (progressReply || !config.groqConfigured) {
+    const reply = progressReply ?? buildUnconfiguredPreviewReply(routing.primaryIntent);
+    const origin = progressReply ? 'application_state' : 'phase01_preview_unconfigured';
+    const intentV2 = progressReply ? 'application_status' : routing.primaryIntent;
+    const nextSuggestions = progressReply
+      ? [requestedSection === 'bank'
+        ? { id: 'saved-bank', title: 'Open Bank details', prompt: 'Review my bank details' }
+        : requestedSection === 'residential_address'
+          ? { id: 'saved-address', title: 'Open Addresses', prompt: 'Review my address' }
+          : { id: 'saved-draft', title: 'Open your application', prompt: 'Open my application' }]
+      : suggestions;
     onEvent?.({
       type: 'meta',
       messageId,
       conversationId: payload.conversationId,
       intent: routing.legacyIntent,
-      intentV2: routing.primaryIntent,
+      intentV2,
       language: routing.language,
       model: null,
-      origin: 'phase01_preview_unconfigured',
+      origin,
     });
     onEvent?.({ type: 'token', delta: reply });
-    onEvent?.({ type: 'suggestions', suggestions });
+    onEvent?.({ type: 'suggestions', suggestions: nextSuggestions });
+
+    const persistenceStatus = progressReply
+      ? await persistConversationTurn({
+        client: supabase,
+        userId: ctx.internalAuth.userId,
+        applicationId: ctx.internalAuth.applicationId,
+        conversationId: payload.conversationId,
+        userMessage: payload.message,
+        assistantMessage: reply,
+        uiParts: [],
+        toolActivities: [],
+      })
+      : ctx.internalAuth.userId ? 'schema_pending' : 'guest_ephemeral';
 
     return {
       messageId,
       conversationId: payload.conversationId,
       reply,
-      origin: 'phase01_preview_unconfigured',
+      origin,
       model: null,
       intent: routing.legacyIntent,
-      intentV2: routing.primaryIntent,
+      intentV2,
       secondaryIntents: routing.secondaryIntents,
       language: routing.language,
-      shouldActivateOnboarding: routing.shouldActivateOnboarding,
+      shouldActivateOnboarding: !progressReply && routing.shouldActivateOnboarding,
       shouldPauseOnboarding: routing.shouldPauseOnboarding,
-      shouldResumeOnboarding: routing.shouldResumeOnboarding,
+      shouldResumeOnboarding: !progressReply && routing.shouldResumeOnboarding,
       mappedDbStage,
-      suggestedUiStage: routing.shouldActivateOnboarding ? 'identity_contact' : null,
+      suggestedUiStage: !progressReply && routing.shouldActivateOnboarding ? 'identity_contact' : null,
       securityGateActive: !config.liveOnboardingEnabled,
-      disclaimer: 'Server-side GROQ_API_KEY is not configured. Showing reference guidance.',
+      disclaimer: progressReply ? null : 'Server-side GROQ_API_KEY is not configured. Showing reference guidance.',
       uiParts: [],
       sources: [],
-      suggestions,
+      suggestions: nextSuggestions,
       toolActivities: [],
-      pendingTask: updatedPendingTask,
-      persistenceStatus: ctx.internalAuth.userId ? 'schema_pending' : 'guest_ephemeral',
+      pendingTask: progressReply ? null : updatedPendingTask,
+      persistenceStatus,
       errorState: null,
     };
   }
@@ -378,7 +409,10 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
   const messages: BaseMessage[] = [
     new SystemMessage(`${baseSystemPrompt}${personalizationBlock}`),
     new SystemMessage(formatModelContextBlock(ctx.modelContext)),
-    new SystemMessage('Personalize the next step using the verified application stage and recent conversation. Use the first name naturally when greeting, avoid repeating completed steps, and ask only one relevant question. For mobile verification the chat provides a secure phone and code form. Direct users to the form below or sign in first. Never ask for numbers, OTPs or private documents in message text. For registration, documents, review and profile tasks, use the available actions below your reply. Never imply an action completed without confirmation.'),
+    new SystemMessage(
+      'When saved preparation exists, guide the applicant to the saved application. Broker status and uploaded document status refer to separate records. Never invent required steps or claim submission without a broker status.',
+    ),
+    new SystemMessage('Personalize the next step using the verified application stage and recent conversation. Use the first name naturally when greeting, avoid repeating completed steps, and ask only one relevant question. Phone OTP is disabled. Never suggest phone verification. The broker is Senfin Securities Limited. Use saved preparation state for personal questions. If unavailable, direct the applicant to private review without claiming details are missing. Never ask for numbers, OTPs or private documents in message text. For registration, documents, review and profile tasks, use the available actions below your reply. Never imply an action completed without confirmation.'),
     ...trimmedHistory.map((item) =>
       item.role === 'user' ? new HumanMessage(item.content) : new AIMessage(item.content),
     ),
@@ -432,6 +466,7 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
       let stepError: unknown = null;
 
       try {
+        onEvent?.({type:'model', active:true});
         const stream = await runnable.stream(messages, { signal });
         for await (const chunk of stream) {
           if (signal?.aborted) {
@@ -450,7 +485,7 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
         }
       } catch (err) {
         stepError = err;
-      }
+      } finally { onEvent?.({type:'model',active:false}); }
 
       if (stepError) {
         const classified = classifyProviderError(stepError);
@@ -532,10 +567,11 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
         }
         seenCallSignatures.add(signature);
 
+        const definition = AGENT_TOOL_CATALOG.find(tool => tool.name === tc.name);
         const runningActivity: PublicToolActivityEvent = {
-          callId,
-          toolName: tc.name,
-          label: `Running ${tc.name.replace(/_/g, ' ')}`,
+          callId: crypto.randomUUID(),
+          toolName: definition?.name ?? 'unknown',
+          label: definition?.activityLabel ?? 'Checking your request',
           status: 'running',
         };
         onEvent?.({ type: 'tool_start', activity: runningActivity });
@@ -549,10 +585,15 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
           signal,
         });
 
-        collectedActivities.push(executed.activity);
+        const publicActivity = {
+          ...runningActivity,
+          status: executed.activity.status,
+          durationMs: executed.activity.durationMs,
+        };
+        collectedActivities.push(publicActivity);
         toolDurationsMs[tc.name] = executed.activity.durationMs ?? 0;
         toolOutcomes[tc.name] = executed.outcomeStatus;
-        onEvent?.({ type: 'tool_end', activity: executed.activity });
+        onEvent?.({ type: 'tool_end', activity: publicActivity });
 
         if (executed.uiPart) {
           const validParts = validateUiParts([executed.uiPart]);

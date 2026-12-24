@@ -33,13 +33,13 @@ export function calculateWorkflowProgress(params: {
     !isApplicationStatusEditableByApplicant(state.application!.status);
 
   // Stage 1: Authentication & contact verification
-  const s1Required = 3; // Google auth + SMS OTP + Application initialized
+  const s1Required = state.phoneVerificationRequired === false ? 2 : 3; // Google auth + SMS OTP + Application initialized
   let s1Completed = 0;
   const s1Blockers: string[] = [];
   if (state.isAuthenticated) s1Completed += 1;
   else s1Blockers.push('Google authentication required.');
-  if (state.phoneVerified) s1Completed += 1;
-  else s1Blockers.push('Sri Lankan mobile OTP verification required.');
+  if (state.phoneVerificationRequired !== false && state.phoneVerified) s1Completed += 1;
+  else if (state.phoneVerificationRequired !== false) s1Blockers.push('Sri Lankan mobile OTP verification required.');
   if (state.application) s1Completed += 1;
   else if (!state.featureGates.liveOnboardingEnabled) s1Blockers.push('Application initialization is gated pending security verification.');
   else s1Blockers.push('Initialize CDS application to proceed.');

@@ -83,6 +83,12 @@ test('Scenario 4-7: Unverified L1 user gets phone verification; verified user ge
   );
   assert.equal(l1.nextAction.recommendedTask?.taskType, 'verify_phone');
 
+  const emailOnly = evaluateRegistrationWorkflow(makeBaseState({
+    phoneVerified: false, phoneVerificationRequired: false, maskedPhoneNumber: null, application: null,
+  }));
+  assert.equal(emailOnly.nextAction.recommendedTask?.taskType, 'initialize_application');
+  assert.ok(!emailOnly.tasks.some(task => task.taskType === 'verify_phone'));
+
   const l2NoApp = evaluateRegistrationWorkflow(makeBaseState({ application: null }));
   assert.equal(l2NoApp.nextAction.recommendedTask?.taskType, 'initialize_application');
 

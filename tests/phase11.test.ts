@@ -559,7 +559,7 @@ test('Evaluation metrics, cross-document comparison prep, and all 12 Phase 11 ag
   assert.equal(cross.find((c) => c.comparisonId === 'nic_name_vs_bank_holder')?.status, 'differs_review_required');
 
   const toolNames = new Set(AGENT_TOOL_CATALOG.map((t) => t.name));
-  assert.equal(toolNames.size, 144);
+  assert.equal(toolNames.size, 145);
   for (const required of [
     'get_extraction_status',
     'get_document_extraction_results',

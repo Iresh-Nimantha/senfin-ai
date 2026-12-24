@@ -5,6 +5,7 @@ export type ChatMessageRole = 'user' | 'assistant' | 'system';
 
 export type ResponseOrigin =
   | 'groq_live'
+  | 'application_state'
   | 'phase01_preview_unconfigured'
   | 'local_user'
   | 'system_notice';
@@ -55,6 +56,7 @@ export interface ChatMessage {
   intent?: DetectedIntent;
   taskIntent?: string;
   saveFailed?: boolean;
+  thinking?: boolean;
   isStreaming?: boolean;
   errorMessage?: string;
   feedback?: 'up' | 'down' | null;
@@ -80,7 +82,7 @@ export interface ConversationThread {
 export interface ChatApiResponse {
   conversationId: string;
   reply: string;
-  origin: 'groq_live' | 'phase01_preview_unconfigured';
+  origin: 'groq_live' | 'phase01_preview_unconfigured' | 'application_state';
   model: string | null;
   intent: DetectedIntent;
   shouldActivateOnboarding: boolean;

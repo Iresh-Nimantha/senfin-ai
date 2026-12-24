@@ -65,6 +65,7 @@ export function registerPhase09Routes(app: Express): void {
     const { supabase, service } = createService(req, res);
     try {
       const caller = await requireAuthenticatedCaller(supabase);
+      if (!caller.emailVerified) return void res.sendStatus(403);
       const outcome = await service.initializeApplicationForUser({
         authUser: caller.user,
         idempotencyKey: parsed.data.idempotencyKey,

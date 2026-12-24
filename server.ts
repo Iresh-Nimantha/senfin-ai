@@ -1,3 +1,7 @@
+import {registerApplicationFill} from './server/routes/application-fill';
+import { registerPrivacy } from './server/routes/privacy';
+import {privateChatValue} from './src/lib/onboarding/private-chat';
+import { registerIntake } from './server/routes/intake';
 import crypto from 'node:crypto';
 import { createServer } from 'node:http';
 import express, { type Request, type Response } from 'express';
@@ -24,7 +28,6 @@ import { getOptionalAuthenticatedUser } from './server/auth/session';
 import { evaluateProtectedAction } from './server/auth/verification-guard';
 import { getServerConfig, validateStartup } from './server/config/env';
 import { registerPhase04Routes } from './server/routes/phase04-routes';
-import { registerPhase05Routes } from './server/routes/phase05-routes';
 import { registerPhase07Routes } from './server/routes/phase07-routes';
 import { registerPhase09Routes } from './server/routes/phase09-routes';
 import { registerPhase10Routes } from './server/routes/phase10-routes';
@@ -71,6 +74,7 @@ async function startServer(): Promise<void> {
 
   app.set('trust proxy', 1);
   app.use(applySecurityHeaders);
+  app.use('/api/intake', express.json({ limit: '140kb' }));
   app.use(express.json({ limit: '64kb' }));
 
   // Only serve the worker, bundled WASM and trained language files used for local OCR.
@@ -186,8 +190,11 @@ async function startServer(): Promise<void> {
   });
 
   // Register Phase 04 Auth/Profile/Guest, Phase 05 Phone Verification, Phase 07 Memory, Phase 09 Workflow, and Phase 10 Document routes
+  registerIntake(app);
+  registerPrivacy(app);
+  registerApplicationFill(app);
   registerPhase04Routes(app);
-  registerPhase05Routes(app);
+  app.use('/api/auth/phone', (_req, res) => res.status(410).json({ message: 'Phone OTP is disabled.' }));
   registerPhase07Routes(app);
   registerPhase09Routes(app);
   registerPhase10Routes(app);
@@ -243,6 +250,11 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    if (privateChatValue(parsed.data.message)) {
+      res.status(400).json({error:'Use the private form for identifiers and codes.'});
+      return;
+    }
+    parsed.data.history = parsed.data.history.filter(m=>!privateChatValue(m.content));
     const supabase = createSupabaseExpressClient(req, res);
     const user = await getOptionalAuthenticatedUser(supabase);
     const clientMessageId = parsed.data.clientMessageId?.trim() || `guest-u-${crypto.randomUUID()}`;
@@ -278,7 +290,7 @@ async function startServer(): Promise<void> {
     }
 
     const abortController = new AbortController();
-    req.on('close', () => {
+    res.on('close', () => {
       if (!res.writableEnded) {
         abortController.abort();
       }

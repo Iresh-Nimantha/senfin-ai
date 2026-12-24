@@ -1,0 +1,280 @@
+import { applicationDate } from '../onboarding/dates';
+import { bankHeader, recognizedLabels } from './observed-fields';
+import { pdfRows } from './pdf-rows';
+import type { Worker } from 'tesseract.js';
+import { runDeterministicTextExtraction } from '../../../server/extraction/local-fields';
+import { resolveFieldSpecsForDocument } from '../../../server/extraction/schemas/document-schemas';
+
+export interface Candidate {
+  value: string;
+  original: string;
+  source: string;
+  page?: number;
+  confidence?: number;
+  confirmed?: boolean;
+  conflict?: string;
+  alternativeSource?: string;
+  previousSource?: string;
+  previousValue?: string;
+  supersededEvidence?: boolean;
+  alternativePage?: number;
+  alternativeOriginal?: string;
+  alternativeConfidence?: number;
+  updated?: string;
+  confirmedAt?: string;
+  rejected?: boolean;
+}
+export type Draft = Record<string, Candidate>;
+const keys: Record<string, string> = {
+  accountHolderName: 'account_holder_name',
+  bankName: 'bank_name',
+  branchName: 'bank_branch',
+  accountHolderOrResidentName: 'address_holder',
+  postalCode: 'residential_postal_code',
+  accountType: 'account_type',
+  issueDate: 'nic_issue_date',
+  documentDate: 'document_date',
+  issuer: 'issuer',
+  tinNumber: 'tin_number',
+  taxpayerName: 'taxpayer_name',
+  passportNumber: 'passport_number',
+  expiryDate: 'passport_expiry_date',
+};
+
+export function extractPage(type: string, text: string, page: number, confidence?: number): Draft {
+  text = text.normalize('NFC').replaceAll('：', ':');
+  const isBank = ['bank_proof', 'bank_statement', 'bank_passbook', 'bank_confirmation'].includes(type);
+  if (isBank) text = bankHeader(text);
+  const result = runDeterministicTextExtraction({
+    documentType: type,
+    pages: [{ pageNumber: page, text }],
+  });
+  const draft = mapFields(type, result.fields, page, confidence);
+  for (const field of recognizedLabels(type, text)) {
+    draft[field.key] = {
+      original: field.original,
+      value: field.value,
+      source: type + (confidence === undefined ? ' · PDF' : ' · OCR'),
+      page,
+      confidence,
+    };
+  }
+  const observedName = draft.legal_name_en ?? draft.legal_name_si ?? draft.legal_name_ta;
+  if (
+    (draft.legal_name_en || !draft.full_legal_name) &&
+    observedName &&
+    !/[\d<>]/.test(observedName.value)
+  )
+    draft.full_legal_name = observedName;
+  if (type === 'passport_bio' && !draft.full_legal_name && draft.names_denoted_by_initials && draft.surname) {
+    const value = `${draft.names_denoted_by_initials.value} ${draft.surname.value}`;
+    draft.full_legal_name = { ...draft.names_denoted_by_initials, value, original: value };
+  }
+  return draft;
+}
+
+function mapFields(type: string, fields: {fieldKey: string; value: unknown}[], page: number, confidence?: number) {
+  const specs = resolveFieldSpecsForDocument(type);
+  const draft: Draft = {};
+  for (const field of fields) {
+    if (!specs.some(spec => spec.fieldKey === field.fieldKey)) continue;
+    const key =
+      keys[field.fieldKey] ?? specs.find((s) => s.fieldKey === field.fieldKey)?.registryFieldKey;
+    if (!key || !field.value) continue;
+    const original = String(field.value);
+    let value = original.trim().replace(/\s+/g, ' ');
+    if (key === 'full_legal_name' && confidence !== undefined)
+      value = value.replace(/^[|:;]+|[|:;]+$/g, '').trim();
+    if (key === 'dividend_bank_account') value = value.replace(/[\s-]/g, '');
+    if (confidence !== undefined && key === 'full_legal_name' && /[0-9<>]/.test(value)) continue;
+    if (key === 'nic_number') value = value.toUpperCase().replace(/[\s-]/g, '');
+    if (key === 'date_of_birth' || key.includes('date')) {
+      const iso = applicationDate(value);
+      if (!iso) continue;
+      value = iso;
+    }
+    draft[key] = {
+      value,
+      original,
+      source: type + (confidence === undefined ? ' · PDF' : ' · OCR'),
+      page,
+      confidence,
+    };
+  }
+  return draft;
+}
+
+export type TextPage = { pageNumber: number; text: string };
+export function groundedSuggestions(type: string, pages: TextPage[], fields: {
+  fieldKey: string; value: string | null; sourcePage?: number | null; unreadable?: boolean;
+  uncertaintyReasons?: string[]; supportingText?: string | null;
+}[]) {
+  const suggestions: Draft = {};
+  const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+  for (const field of fields) {
+    if (!field.value || field.unreadable || field.uncertaintyReasons?.length || !field.supportingText) continue;
+    const page = pages.find(p => p.pageNumber === field.sourcePage);
+    const excerpt = normalize(field.supportingText);
+    if (!page || !normalize(page.text).includes(excerpt) || !excerpt.includes(normalize(field.value))) continue;
+    if (['accountNumber','nicNumber','tinNumber','dateOfBirth','documentDate','issueDate','expiryDate'].includes(field.fieldKey)) {
+      const raw = normalize(field.value);
+      const offset = excerpt.indexOf(raw);
+      if (/\d/.test(excerpt[offset-1] ?? '') || /\d/.test(excerpt[offset+raw.length] ?? '')) continue;
+      if (field.fieldKey === 'accountNumber' && !normalize(page.text).split(/[^0-9 -]+/).some(group =>
+        group.replace(/[ -]/g,'') === raw.replace(/[ -]/g,''))) continue;
+    }
+    for (const [key, item] of Object.entries(mapFields(type, [field], page.pageNumber, 70))) {
+      if (suggestions[key] || !item.value || !/^[\x20-\x7E\p{Script=Latin}’–—]+$/u.test(item.value)) continue;
+      if (key === 'dividend_bank_account' && !/^\d{8,30}$/.test(item.value)) continue;
+      suggestions[key] = { ...item, source: type + ' · Groq' };
+    }
+  }
+  return suggestions;
+}
+
+export async function scanFile(
+  file: File,
+  type: string,
+  signal: AbortSignal,
+  progress: (message: string) => void,
+  receive: (draft: Draft) => void,
+  collectText?: (page: TextPage) => void,
+) {
+  function remember(text: string, pageNumber: number) {
+    if (!collectText) return;
+    const visible = type.startsWith('bank_') ? bankHeader(text) : text;
+    if (visible.trim()) collectText({pageNumber, text: visible.slice(0, 4000)});
+  }
+  const signature = Array.from(new Uint8Array(await file.slice(0, 12).arrayBuffer()))
+    .map((n) => n.toString(16).padStart(2, '0'))
+    .join('');
+  const pdf = signature.startsWith('25504446');
+  if (!pdf && !/^(ffd8ff|89504e470d0a1a0a|52494646.{8}57454250)/.test(signature))
+    throw Error('Unsupported file');
+  let worker: Worker | undefined;
+  const stop = () => {
+    void worker?.terminate();
+  };
+  signal.addEventListener('abort', stop);
+  async function recognize(canvas: HTMLCanvasElement, page: number) {
+    signal.throwIfAborted();
+    if (!worker) {
+      const { createWorker, OEM } = await import('tesseract.js');
+      worker = await createWorker(['eng', 'sin', 'tam'], OEM.LSTM_ONLY, {
+        workerPath: '/ocr/worker.min.js',
+        corePath: '/ocr/tesseract-core-lstm.wasm.js',
+        langPath: '/ocr',
+        workerBlobURL: false,
+        cacheMethod: 'none',
+        logger: (event) => {
+          if (event.status === 'recognizing text')
+            progress('Reading page ' + page + ' · ' + Math.round(event.progress * 100) + '%');
+        },
+        errorHandler: () => progress('Reader failed. Cancel and retry.'),
+      });
+    }
+    signal.throwIfAborted();
+    const read = async (input: HTMLCanvasElement) => {
+      signal.throwIfAborted();
+      const { data } = await worker!.recognize(input);
+      signal.throwIfAborted();
+      remember(data.text, page);
+      return extractPage(type, data.text, page, data.confidence);
+    };
+    let fields = await read(canvas);
+    // Sideways cards may have no usable labels. Try both directions only when the first pass is empty.
+    if (canvas.height > canvas.width && !Object.keys(fields).length) {
+      for (const sign of [-1, 1]) {
+        progress('Checking image orientation…');
+        const rotated = document.createElement('canvas');
+        rotated.width = canvas.height;
+        rotated.height = canvas.width;
+        const context = rotated.getContext('2d')!;
+        context.translate(rotated.width / 2, rotated.height / 2);
+        context.rotate((sign * Math.PI) / 2);
+        context.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+        fields = await read(rotated);
+        if (Object.keys(fields).length) break;
+      }
+    }
+    const needsEnglishPass =
+      type === 'nic_front'
+        ? !fields.full_legal_name || !/^[\p{Script=Latin} .'’\-]+$/u.test(fields.full_legal_name.value)
+        : type === 'nic_back' && (!fields.residential_address_line1 || !fields.residential_city);
+    if (needsEnglishPass) {
+      progress('Reading the English fields…');
+      const { PSM } = await import('tesseract.js');
+      await worker.reinitialize('eng');
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+      const english = await read(canvas);
+      // Keep the first pass's identifiers and dates. Use the focused pass for missing English text.
+      for (const key of [
+        'legal_name_en',
+        'full_legal_name',
+        'residential_address_line1',
+        'residential_city',
+      ]) {
+        if (
+          english[key] &&
+          (!fields[key] ||
+            (key === 'full_legal_name' && english.legal_name_en) ||
+            (key === 'residential_address_line1' &&
+              !/^[\p{Script=Latin}0-9 .,'’/\-]+$/u.test(fields[key].value)))
+        ) {
+          fields[key] = english[key];
+        }
+      }
+    }
+    receive(fields);
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    if (!pdf) {
+      const image = await createImageBitmap(file);
+      const scale = Math.min(2, 2400 / Math.max(image.width, image.height));
+      canvas.width = image.width * scale;
+      canvas.height = image.height * scale;
+      ctx.filter = 'grayscale(1) contrast(115%)';
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      image.close();
+      progress('Loading text reader…');
+      await recognize(canvas, 1);
+      return;
+    }
+    const pdfjs = await import('pdfjs-dist');
+    pdfjs.GlobalWorkerOptions.workerSrc = (
+      await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    ).default;
+    const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
+    try {
+      const doc = await task.promise;
+      if (doc.numPages > 10) throw Error('Use a PDF with up to ten pages');
+      for (let i = 1; i <= doc.numPages; i++) {
+        signal.throwIfAborted();
+        progress('Reading PDF page ' + i + ' of ' + doc.numPages);
+        const page = await doc.getPage(i);
+        const content = await page.getTextContent();
+        const text = pdfRows(content.items);
+        remember(text, i);
+        const fields = extractPage(type, text, i);
+        if (Object.keys(fields).length) receive(fields);
+        else {
+          const base = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({
+            scale: Math.min(3, 2200 / Math.max(base.width, base.height)),
+          });
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await page.render({ canvas, viewport }).promise;
+          await recognize(canvas, i);
+        }
+      }
+    } finally {
+      await task.destroy();
+    }
+  } finally {
+    signal.removeEventListener('abort', stop);
+    stop();
+  }
+}

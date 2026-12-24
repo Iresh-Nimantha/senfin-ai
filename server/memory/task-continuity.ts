@@ -25,7 +25,7 @@ export function revalidatePendingTask(
   }
 
   // Phone verification task is completed once authoritative profile says verified
-  if (candidate.taskType === 'phone_verification' && applicantContext.phoneVerified) {
+  if (candidate.taskType === 'phone_verification' && (!applicantContext.phoneVerificationRequired || applicantContext.phoneVerified)) {
     return null;
   }
 
@@ -72,7 +72,7 @@ export function derivePendingTaskFromApplicantState(
     return null;
   }
   const nowIso = new Date().toISOString();
-  if (!ctx.phoneVerified) {
+  if (ctx.phoneVerificationRequired && !ctx.phoneVerified) {
     return {
       taskType: 'phone_verification',
       stage: 'identity_contact',

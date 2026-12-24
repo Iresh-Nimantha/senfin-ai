@@ -78,6 +78,7 @@ function buildBaseValidationCtx(
         ? caller.user.user_metadata.full_name
         : null,
     phoneNumber: caller.user.phone ?? null,
+    emailVerified: caller.emailVerified,
     phoneVerified: Boolean(caller.user.phone_confirmed_at),
     liveSubmissionGateOpen: config.liveOnboardingEnabled,
   });

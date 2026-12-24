@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import {
@@ -16,6 +16,7 @@ interface DocumentPreviewModalProps {
   fileName: string;
   sizeLabel: string;
   previewUrl: string | null;
+  pdf?: File;
   statusLabel?: string;
 }
 
@@ -25,9 +26,42 @@ export function DocumentPreviewModal({
   title,
   fileName,
   sizeLabel,
-  previewUrl,
+  previewUrl, pdf,
   statusLabel,
 }: DocumentPreviewModalProps) {
+  const [page,setPage]=useState(1);
+  const [total,count]=useState(0);
+  const [rendered,preview]=useState('');
+  const [error,fail]=useState(false);
+  useEffect(()=>{
+    if(!open||!pdf)return;
+    let active=true;
+    let dispose:(()=>void)|undefined;
+    preview('');
+    fail(false);
+    async function render(file:File){
+      const pdfjs=await import('pdfjs-dist');
+      pdfjs.GlobalWorkerOptions.workerSrc=(await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+      const data=await file.arrayBuffer();
+      if(!active)return;
+      const task=pdfjs.getDocument({data});
+      dispose=()=>void task.destroy();
+      const doc=await task.promise;
+      if(!active)return;
+      if(doc.numPages>10)throw Error();
+      count(doc.numPages);
+      const sheet=await doc.getPage(page);
+      const base=sheet.getViewport({scale:1});
+      const viewport=sheet.getViewport({scale:Math.min(2,1500/Math.max(base.width,base.height))});
+      const canvas=document.createElement('canvas');
+      canvas.width=viewport.width;
+      canvas.height=viewport.height;
+      await sheet.render({canvas,viewport}).promise;
+      if(active)preview(canvas.toDataURL());
+    }
+    void render(pdf).catch(()=>{if(active)fail(true)});
+    return ()=>{active=false;dispose?.()};
+  },[open,pdf,page]);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
 
@@ -83,17 +117,22 @@ export function DocumentPreviewModal({
         </div>
 
         <div className="relative flex min-h-[280px] max-h-[60vh] items-center justify-center overflow-auto rounded-xl border border-border bg-muted/40 p-4">
-          {previewUrl ? (
+          {previewUrl || rendered ? (
             <img
-              src={previewUrl}
+              src={previewUrl || rendered}
               alt={fileName}
               className="max-h-full max-w-full object-contain transition-transform duration-150"
               style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
             />
           ) : (
-            <p className="text-xs text-muted-foreground">Preview unavailable for this file format.</p>
+            <p className="text-xs text-muted-foreground">{pdf&&!error?'Preparing preview…':'Preview unavailable for this file.'}</p>
           )}
         </div>
+        {pdf&&total>1&&<div className="flex items-center justify-center gap-2">
+          <Button variant="outline" disabled={page===1} onClick={()=>setPage(page-1)}>Previous</Button>
+          <span aria-live="polite">{page} / {total}</span>
+          <Button variant="outline" disabled={page>=total} onClick={()=>setPage(page+1)}>Next</Button>
+        </div>}
       </DialogContent>
     </Dialog>
   );

@@ -187,7 +187,7 @@ export function resolveWorkflowRequirements(state: WorkflowInputState): {
 
   const extractedByKey = new Map(state.extractedFields.map((f) => [f.fieldKey, f]));
 
-  const fields: ResolvedFieldRequirement[] = WORKFLOW_FIELD_REGISTRY.map((def) => {
+  const fields: ResolvedFieldRequirement[] = WORKFLOW_FIELD_REGISTRY.filter(def => state.phoneVerificationRequired !== false || def.fieldKey !== 'verified_phone_number').map((def) => {
     const evalRes = evaluateRequirementApplicability({
       applicabilityCondition: def.applicabilityCondition,
       requiredCondition: def.requiredCondition,

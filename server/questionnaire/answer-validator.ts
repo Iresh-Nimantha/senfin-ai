@@ -1,3 +1,4 @@
+import { englishAnswer } from '../../src/lib/onboarding/intake';
 import { listApprovedBanks } from '../reconciliation/bank-reference-service';
 import { listBranchesForBank } from '../reconciliation/branch-reference-service';
 import { validateIsoOrRawDate } from '../reconciliation/date-validator';
@@ -91,6 +92,11 @@ export function validateQuestionnaireAnswer(params: {
     normalizedValue === '' ||
     (Array.isArray(normalizedValue) && normalizedValue.length === 0);
 
+  if(!isEmpty && (Array.isArray(normalizedValue)?normalizedValue:[normalizedValue]).some(v=>typeof v==='string'&&!englishAnswer(v))){
+    const text='Enter application details in English.';
+    issues.push({fieldKey:template.fieldKey,code:'INVALID_FORMAT',message:copy(text,text,text)});
+    return {valid:false,normalizedValue,issues,warnings};
+  }
   if (template.validationRules.pendingOfficialRule) {
     warnings.push(
       copy(

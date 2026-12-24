@@ -546,9 +546,9 @@ test('Status transition policy blocks applicant self-approval and generates uniq
   assert.ok(CONSENT_REGISTRY_VERSION.startsWith('2026.15'));
 });
 
-test('All 15 Phase 15 native agent tools are registered in AGENT_TOOL_CATALOG (144 unique total)', () => {
+test('All 15 Phase 15 native agent tools are registered in AGENT_TOOL_CATALOG (145 unique total)', () => {
   const names = new Set(AGENT_TOOL_CATALOG.map((t) => t.name));
-  assert.equal(names.size, 144);
+  assert.equal(names.size, 145);
   const expected = [
     'get_application_summary',
     'get_final_review_status',

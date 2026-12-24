@@ -141,6 +141,8 @@ export function sanitizeAvatarUrl(raw: unknown): string | null {
 export interface ProfileSourceUser {
   id: string;
   email?: string | null;
+  phone?: string | null;
+  phone_confirmed_at?: string | null;
   email_confirmed_at?: string | null;
   confirmed_at?: string | null;
   created_at?: string | null;
@@ -183,11 +185,8 @@ export function mapProfileFromSources(params: {
   const displayName =
     (profileRow?.full_name && profileRow.full_name.trim()) || googleDisplayName || null;
 
-  const phoneVerifiedAt =
-    profileRow?.phone_verified_at && !Number.isNaN(Date.parse(profileRow.phone_verified_at))
-      ? profileRow.phone_verified_at
-      : null;
-
+  const authConfirmed = !!authUser.phone && !!authUser.phone_confirmed_at && Number.isFinite(Date.parse(authUser.phone_confirmed_at));
+  const phoneVerifiedAt = authConfirmed ? authUser.phone_confirmed_at! : null;
   const preferredLanguage = isValidPreferredLanguage(profileRow?.preferred_language)
     ? profileRow.preferred_language
     : 'en';
@@ -218,10 +217,7 @@ export function mapProfileFromSources(params: {
   // Trust only authoritative Supabase Auth confirmation timestamps — never client-editable user_metadata.
   const emailVerified = Boolean(
     authUser.email &&
-      ((typeof authUser.email_confirmed_at === 'string' &&
-        !Number.isNaN(Date.parse(authUser.email_confirmed_at))) ||
-        (typeof authUser.confirmed_at === 'string' &&
-          !Number.isNaN(Date.parse(authUser.confirmed_at)))),
+      typeof authUser.email_confirmed_at === 'string' && Number.isFinite(Date.parse(authUser.email_confirmed_at)),
   );
 
   return {
@@ -232,7 +228,7 @@ export function mapProfileFromSources(params: {
     email: authUser.email ?? null,
     emailVerified,
     avatarUrl: sanitizeAvatarUrl(rawAvatar),
-    phoneNumber: profileRow?.phone_e164 ?? profileRow?.phone ?? null,
+    phoneNumber: authConfirmed ? '+' + authUser.phone!.replace(/^\+/, '') : profileRow?.phone_e164 ?? profileRow?.phone ?? null,
     // NEVER mark phone verified without authoritative phone_verified_at timestamp
     phoneVerified: Boolean(phoneVerifiedAt),
     phoneVerifiedAt,

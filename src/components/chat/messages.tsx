@@ -35,13 +35,13 @@ export function MarkdownResponse({ content }: { content: string }) {
   return <MarkdownMessage content={content} />;
 }
 
-export function StreamingMessage({ content }: { content: string }) {
+export function StreamingMessage({ content, thinking }: { content: string; thinking?:boolean }) {
   return (
     <div aria-live="polite" aria-busy="true">
       {content ? (
         <MarkdownResponse content={content} />
       ) : (
-        <span role="status" className="text-sm text-muted-foreground motion-safe:animate-pulse">Thinking...</span>
+        <span role="status" className="text-sm text-muted-foreground motion-safe:animate-pulse">{thinking?'Thinking…':'Preparing your response…'}</span>
       )}
       <span
         aria-hidden="true"
@@ -286,6 +286,7 @@ export function AssistantMessage({
   regenerateLabel,
   onFeedback,
   onRegenerate,
+  thinking,
   children,
 }: {
   content: string;
@@ -299,6 +300,7 @@ export function AssistantMessage({
   regenerateLabel?: string;
   onFeedback?: (value: 'up' | 'down') => void;
   onRegenerate?: () => void;
+  thinking?:boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -312,7 +314,7 @@ export function AssistantMessage({
       <div className="min-w-0 flex-1">
         {toolEvents && toolEvents.length > 0 && <ToolActivityIndicator events={toolEvents} />}
         {isStreaming ? (
-          <StreamingMessage content={content} />
+          <StreamingMessage thinking={thinking} content={content} />
         ) : (
           content && <MarkdownResponse content={content} />
         )}

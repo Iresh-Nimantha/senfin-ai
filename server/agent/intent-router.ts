@@ -93,6 +93,8 @@ export function detectMessageLanguage(
 
 const INTENT_RULES: ReadonlyArray<{ intent: AgentIntentV2; pattern: RegExp }> = [
   { intent: 'general_greeting', pattern: /^(hi|hello|hey|good\s+(morning|afternoon|evening)|ayubowan|vanakkam|ආයුබෝවන්|வணக்கம்)[!.,\s]*$/i },
+  { intent: 'application_status', pattern: /\b(?:(?:finished|completed|filled(?:\s+out)?)\s+(?:my|the)\s+(?:cds\s+)?(?:application|draft)|my\s+(?:cds\s+)?(?:application|draft)\s+(?:is|was)\s+(?:done|complete|finished))\b/i },
+  { intent: 'application_status', pattern: /^(?:so[ ,]+)?(?:what(?:'s| is)? next|what should i do next|now what)[.!?\s]*$/i },
   { intent: 'registration_resume', pattern: /\b(continue|resume|pick\s+up|go\s+back\s+to|where\s+was\s+i)\b/i },
   { intent: 'registration_start', pattern: /^(?:cds )?registration[.!?]*$|\b(start|open|begin|create|apply\s+for|register)\b.*\b(cds|account|registration|onboarding|application)\b|\bi\s+want\s+to\s+register\b/i },
   { intent: 'phone_verification', pattern: /\b(verify|verification|otp|sms|mobile\s+number|phone\s+number|change\s+number|resend\s+code)\b|දුරකථන|கைபேசி/i },

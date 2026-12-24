@@ -493,7 +493,7 @@ test('Notifications deduplicate per event, preserve archive evidence, keep uncon
   assert.equal(listNotificationsForUser({ recipientUserId: USER_1, includeArchived: true }).length, 2);
 });
 
-test('Assignment routing stays honest when unassigned, minimized context omits full text, and all 144 tools & 63 UI blocks validate', () => {
+test('Assignment routing stays honest when unassigned, minimized context omits full text, and all 145 tools & 63 UI blocks validate', () => {
   const unassigned = resolveAssignmentRoutingContext({ applicationId: APP_1 });
   assert.equal(unassigned.hasAssignment, false);
   assert.equal(unassigned.investmentAdviserId, null);
@@ -516,9 +516,9 @@ test('Assignment routing stays honest when unassigned, minimized context omits f
   assert.equal(ctx.unreadNotificationCount, 3);
   assert.ok(ctx.permittedCommunicationActions.includes('prepare_broker_reply'));
 
-  // All 18 Phase 16 communication/broker/notification tools exist within 144 unique tools
+  // All 18 Phase 16 communication/broker/notification tools exist within 145 unique tools
   const toolNames = new Set(AGENT_TOOL_CATALOG.map((t) => t.name));
-  assert.equal(toolNames.size, 144);
+  assert.equal(toolNames.size, 145);
   for (const name of [
     'get_broker_information',
     'get_broker_branch',

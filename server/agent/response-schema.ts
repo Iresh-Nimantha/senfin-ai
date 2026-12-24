@@ -44,7 +44,7 @@ export interface AgentResponseContract {
   messageId: string;
   conversationId: string;
   reply: string;
-  origin: 'groq_live' | 'phase01_preview_unconfigured';
+  origin: 'groq_live' | 'phase01_preview_unconfigured' | 'application_state';
   model: string | null;
   intent: DetectedIntent;
   intentV2: AgentIntentV2;
@@ -75,8 +75,9 @@ export type AgentStreamEvent =
       intentV2: AgentIntentV2;
       language: 'en' | 'si' | 'ta' | 'mixed';
       model: string | null;
-      origin: 'groq_live' | 'phase01_preview_unconfigured';
+      origin: 'groq_live' | 'phase01_preview_unconfigured' | 'application_state';
     }
+  | { type: 'model'; active: boolean }
   | { type: 'tool_start'; activity: PublicToolActivityEvent }
   | { type: 'tool_end'; activity: PublicToolActivityEvent }
   | { type: 'token'; delta: string }

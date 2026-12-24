@@ -1,3 +1,11 @@
+import { birthQuestion } from './lib/onboarding/dates';
+import { privacyIntent } from './lib/privacy';
+import { prepareDraftChange } from './lib/onboarding/draft-edits';
+import { reviewIntent, savedDetailsSection } from './lib/onboarding/conversation';
+import {privateChatValue} from './lib/onboarding/private-chat';
+import { IntakeProvider,useIntake } from './contexts/Intake';
+import { IntakePanel } from './components/IntakePanel';
+import { understand } from './lib/onboarding/intake';
 import { ChatTask } from '@/src/components/chat/ChatTask';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -9,7 +17,6 @@ import { Sidebar } from '@/src/components/chat/Sidebar';
 import { TopBar } from '@/src/components/chat/TopBar';
 import { WelcomeScreen } from '@/src/components/chat/WelcomeScreen';
 import {
-  OnboardingStageBar,
   type AuthoritativeWorkflowBarData,
 } from '@/src/components/onboarding/OnboardingStageBar';
 import type { SettingsTab } from '@/src/components/settings/SettingsDialog';
@@ -116,17 +123,6 @@ function buildThreadTitle(firstPrompt: string): string {
   return `${cleaned.slice(0, 39)}...`;
 }
 
-function readStoredDraft(): string {
-  if (typeof window === 'undefined') {
-    return '';
-  }
-  try {
-    return window.localStorage.getItem(DRAFT_STORAGE_KEY) || '';
-  } catch {
-    return '';
-  }
-}
-
 function SenfinAssistantWorkspace() {
   const { theme, preference, setPreference, toggleTheme } = useTheme();
   const [language, setLanguage] = useState<SupportedLocale>('en');
@@ -143,7 +139,7 @@ function SenfinAssistantWorkspace() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const [composerValue, setComposerValue] = useState<string>(readStoredDraft);
+  const [composerValue, setComposerValue] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isLoadingConversation, setIsLoadingConversation] = useState(false);
@@ -212,6 +208,17 @@ function SenfinAssistantWorkspace() {
   }, []);
 
   const auth = useAuth();
+  const intake=useIntake();
+  useEffect(()=>{
+    if (!intake.epoch) return;
+    abortControllerRef.current?.abort();
+    lastSubmittedRef.current=null;
+    hydratedMessagesIdsRef.current.clear();
+    setConversations([]);
+    setActiveConversationId(null);
+    setComposerValue('');
+  },[intake.epoch]);
+  const [privacyNotice,setPrivacyNotice]=useState(false);
   const lastHydratedUserIdRef = useRef<string | null>(null);
   const lastAuthErrorRef = useRef<string | null>(null);
 
@@ -476,15 +483,9 @@ function SenfinAssistantWorkspace() {
 
   useEffect(() => {
     try {
-      if (composerValue) {
-        window.localStorage.setItem(DRAFT_STORAGE_KEY, composerValue);
-      } else {
-        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [composerValue]);
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch { /* No local storage */ }
+  }, []);
 
   const activeConversation = useMemo(
     () => conversations.find((thread) => thread.id === activeConversationId) ?? null,
@@ -515,6 +516,98 @@ function SenfinAssistantWorkspace() {
         return;
       }
 
+      const scope = privacyIntent(prompt);
+      if (scope || /^confirm delete my/i.test(prompt)) {
+        setComposerValue('');
+        if (!auth.authenticated) setAuthDialogOpen(true);
+        else {
+          if(scope==='draft'){
+            intake.offer({});intake.offerChange(null);intake.manage('draft');intake.show('ClearDraft');
+            return;
+          }
+          if (/^show/i.test(prompt)) intake.show('Review');
+          intake.manage(scope ?? 'detail');
+          setSettingsInitialTab('privacy');
+          setSettingsOpen(true);
+        }
+        return;
+      }
+      if (auth.authenticated && auth.profile?.emailVerified && intake.ready) {
+        if(/^(?:please |can you )?(?:fill(?: in| out)?|complete|prepare|generate|show|open|review) (?:my |the )?(?:cds )?(?:application|form)(?: for me)?[.!?]*$/i.test(prompt)){
+          intake.offer({}); intake.offerChange(null); intake.show('Application');setComposerValue('');return;
+        }
+        if(intake.change && /^confirm[.!]?$/i.test(prompt)){
+          if(intake.confirmChange()){intake.show('Review');setComposerValue('')}
+          return;
+        }
+        const change = prepareDraftChange(prompt, intake.draft);
+        if (change) {
+          intake.offerChange(change);
+          setComposerValue('');
+          return;
+        }
+        if (/^(?:please )?use my nic address for correspondence/i.test(prompt)) {
+          intake.show('correspondence_address');
+          setComposerValue('');
+          return;
+        }
+        if (/^(?:please )?(?:change|update|correct|edit) my .+? to\b/i.test(prompt)) {
+          setPrivacyNotice(true);
+          intake.show(reviewIntent(prompt) || 'Review');
+          return;
+        }
+      }
+      if (birthQuestion.test(prompt) && (/\d[./-]\d/.test(prompt) || /\b(?:my|i|me)\b/i.test(prompt))) {
+        if (!auth.authenticated) setAuthDialogOpen(true);
+        else {
+          intake.offer({});
+          intake.offerChange(null);
+          intake.show('BirthDate');
+        }
+        if (!/\d/.test(prompt)) setComposerValue('');
+        return;
+      }
+      const section = savedDetailsSection(prompt);
+      if (section) {
+        if (!auth.authenticated) setAuthDialogOpen(true);
+        else {
+          setAttachmentDialogOpen(false);
+          intake.offer({});
+          intake.offerChange(null);
+          intake.show(section);
+        }
+        setComposerValue('');
+        return;
+      }
+      if (privateChatValue(prompt)) {
+        setPrivacyNotice(true);
+        return;
+      }
+      if (auth.authenticated && auth.profile?.emailVerified) {
+        if ((workflowBarData?.applicationId || Object.values(intake.draft).some(f=>f.value && !f.rejected)) &&
+            /^(?:(?:please|help me|i want to|let me) )?(?:continue|resume|start|open|register|apply)(?: (?:for |my |a |the |new )*(?:cds )?(?:account|registration|application)(?: registration)?)?[.!?]*$/i.test(prompt)) {
+          intake.show('Application');
+          setComposerValue('');
+          return;
+        }
+        if (/^(?:open|start|apply for) (?:a |my )?(?:cds account|cds application|registration)[.!]?$/i.test(prompt)) {
+          intake.show(Object.values(intake.draft).some(field=>field.value && !field.rejected) || workflowBarData?.applicationId ? 'Application' : 'Prepare');
+          setComposerValue('');
+          return;
+        }
+        const found = understand(prompt, intake.draft);
+        if (Object.keys(found).length) {
+          intake.offer(found);
+          return;
+        }
+        const mode = reviewIntent(prompt);
+        if (mode) {
+          setAttachmentDialogOpen(false);
+          intake.show(mode === 'Readiness' ? 'Application' : mode);
+          setComposerValue('');
+          return;
+        }
+      }
       const nowIso = new Date().toISOString();
       let conversationId = targetConversationId ?? activeConversationId;
       const userMessageId = createClientId('msg-user');
@@ -687,6 +780,8 @@ function SenfinAssistantWorkspace() {
               origin: (data.origin as ChatMessage['origin']) ?? msg.origin,
               intent: (data.intent as ChatMessage['intent']) ?? msg.intent,
             }));
+          } else if (eventType === 'model') {
+            patchAssistant(msg=>({...msg, thinking:data.active===true}));
           } else if (eventType === 'tool_start') {
             const act = data.activity as ToolActivityView;
             patchAssistant((msg) => ({
@@ -853,6 +948,7 @@ function SenfinAssistantWorkspace() {
     [
       activeConversationId,
       auth,
+      intake,
       conversations,
       isGenerating,
       language,
@@ -953,10 +1049,16 @@ function SenfinAssistantWorkspace() {
     [activeConversationId, auth.authenticated, conversations],
   );
 
+  const closeIntake = intake.show;
+  const clearProposal = intake.offer;
+  const clearChange = intake.offerChange;
   const handleNewChat = useCallback(() => {
     stopActiveStreaming();
     setActiveConversationId(null);
-  }, [stopActiveStreaming]);
+    closeIntake('');
+    clearProposal({});
+    clearChange(null);
+  }, [stopActiveStreaming, closeIntake, clearProposal, clearChange]);
 
   const handleDeleteConversation = useCallback(
     (id: string) => {
@@ -987,7 +1089,7 @@ function SenfinAssistantWorkspace() {
   const scrollToBottom = useCallback(() => {
     mainScrollRef.current?.scrollTo({
       top: mainScrollRef.current.scrollHeight,
-      behavior: 'smooth',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
   }, []);
 
@@ -1086,29 +1188,11 @@ function SenfinAssistantWorkspace() {
             setSettingsOpen(true);
           }}
           onOpenSystemReadiness={() => setSystemReadinessOpen(true)}
-          onOpenQuestionnaire={() => setQuestionnaireOpen(true)}
-          onOpenReadiness={() => setReadinessOpen(true)}
           onOpenCorrections={() => setCorrectionsOpen(true)}
           onLogout={handleLogout}
           t={t}
         />
 
-        <OnboardingStageBar
-          state={onboardingState}
-          workflowData={workflowBarData}
-          t={t}
-          onSelectStage={(stageId: UiOnboardingStageId) =>
-            setOnboardingState((prev) => setOnboardingUiStage(prev, stageId))
-          }
-          onTogglePause={() =>
-            setOnboardingState((prev) =>
-              prev.status === 'paused'
-                ? activateOnboardingState(prev)
-                : pauseOnboardingState(prev),
-            )
-          }
-          onClose={() => setOnboardingState(createIdleOnboardingState())}
-        />
 
         <main
           id="main-content"
@@ -1124,16 +1208,11 @@ function SenfinAssistantWorkspace() {
                 renderPanel={kind => (
                   <Suspense fallback={<p>Loading…</p>}>
                     {kind === 'documents' ? (
-                      <DocumentCollectionDialog inline open onOpenChange={setAttachmentDialogOpen}
-                        authenticated={auth.authenticated} phoneVerified={Boolean(auth.profile?.phoneVerified)}
-                        applicationId={workflowBarData?.applicationId ?? null} uploadsEnabled={documentUploadsEnabled}
-                        language={language} onOpenSignIn={() => setAuthDialogOpen(true)}
-                        onOpenProfile={() => { setSettingsInitialTab('profile'); setSettingsOpen(true); }}
-                        onOpenReadiness={() => setSystemReadinessOpen(true)} />
+                      <button className="rounded-xl bg-primary px-4 py-2 text-primary-foreground" onClick={()=>setAttachmentDialogOpen(true)}>Add documents</button>
                     ) : (
                       <QuestionnaireDialog inline open onOpenChange={setQuestionnaireOpen}
-                        language={language} onLanguageChange={setLanguage} authenticated={auth.authenticated}
-                        phoneVerified={Boolean(auth.profile?.phoneVerified)} applicationId={workflowBarData?.applicationId ?? null}
+                        language="en" authenticated={auth.authenticated}
+                        emailVerified={Boolean(auth.profile?.emailVerified)} applicationId={workflowBarData?.applicationId ?? null}
                         onOpenSignIn={() => setAuthDialogOpen(true)} />
                     )}
                   </Suspense>
@@ -1145,9 +1224,9 @@ function SenfinAssistantWorkspace() {
                     case 'document_status':
                     case 'document_requirements':
                     case 'extraction_status': return setAttachmentDialogOpen(true);
-                    case 'application_submission': return setFinalReviewOpen(true);
+                    case 'application_submission': return workflowBarData?.applicationId ? setFinalReviewOpen(true) : intake.show('Readiness');
                     case 'application_review':
-                    case 'application_status': return setReadinessOpen(true);
+                    case 'application_status': return intake.show('Application');
                     case 'staff_messages':
                     case 'notifications': return setMessagesDialogOpen(true);
                     case 'correction_requests': return setCorrectionsOpen(true);
@@ -1157,7 +1236,7 @@ function SenfinAssistantWorkspace() {
                     case 'memory_management':
                       setSettingsInitialTab(action === 'memory_management' ? 'privacy' : 'profile');
                       return setSettingsOpen(true);
-                    default: return setQuestionnaireOpen(true);
+                    default: return intake.show('Review');
                   }
                 }}
                 onStart={async () => {
@@ -1186,7 +1265,7 @@ function SenfinAssistantWorkspace() {
                 void sendPrompt(`Please explain this staff message simply: "${text}"`)
               }
               onSelectSuggestion={(prompt) => void sendPrompt(prompt)}
-              onOpenQuestionnaire={() => setQuestionnaireOpen(true)}
+              onOpenQuestionnaire={() => workflowBarData?.applicationId ? setQuestionnaireOpen(true) : intake.show("Next")}
               onOpenMessages={() => setMessagesDialogOpen(true)}
             />
           ) : (
@@ -1201,10 +1280,14 @@ function SenfinAssistantWorkspace() {
               }}
               authenticated={auth.authenticated}
               authenticatedDisplayName={auth.authenticated ? auth.profile?.displayName : null}
+              onResume={auth.profile?.emailVerified ? () => intake.show(workflowBarData?.applicationId ? 'Application' : Object.values(intake.draft).some(field=>field.value)?'Review':'Prepare') : undefined}
+              hasSavedDraft={!!workflowBarData?.applicationId || Object.values(intake.draft).some(field=>field.value)}
               contextualSuggestions={auth.context?.suggestions ?? null}
               onSelectPrompt={(prompt) => void sendPrompt(prompt)}
             />
           )}
+          <IntakePanel applicationId={workflowBarData?.applicationId} language={language} onAccepted={() => setComposerValue('')} documents={() => setAttachmentDialogOpen(true)}
+            brokerReview={workflowBarData?.applicationId ? () => setReadinessOpen(true) : undefined} />
         </main>
 
         {showScrollBottom && (
@@ -1218,9 +1301,10 @@ function SenfinAssistantWorkspace() {
           </button>
         )}
 
+        {privacyNotice&&<p className="mx-auto max-w-lg px-3 text-sm" role="alert">Message held. Use the private CDS draft for identifiers, or the verification form for codes. <button className="underline" onClick={()=>{setComposerValue('');setPrivacyNotice(false);}}>Clear</button></p>}
         <MessageComposer
           value={composerValue}
-          onChange={setComposerValue}
+          onChange={v=>{setPrivacyNotice(false);intake.offer({});if(!'confirm'.startsWith(v.trim().toLowerCase()))intake.offerChange(null);setComposerValue(v);}}
           onSubmit={() => void sendPrompt(composerValue)}
           onStop={stopActiveStreaming}
           onAttachmentBlocked={() => setAttachmentDialogOpen(true)}
@@ -1251,12 +1335,13 @@ function SenfinAssistantWorkspace() {
           />
         )}
 
-        {attachmentDialogOpen && (
+        {auth.authenticated && auth.profile?.emailVerified || attachmentDialogOpen ? (
           <DocumentCollectionDialog
+            key={intake.epoch}
             open={attachmentDialogOpen}
             onOpenChange={setAttachmentDialogOpen}
             authenticated={auth.authenticated}
-            phoneVerified={Boolean(auth.context?.phoneVerified)}
+            emailVerified={Boolean(auth.profile?.emailVerified)}
             applicationId={workflowBarData?.applicationId ?? null}
             uploadsEnabled={documentUploadsEnabled}
             onOpenProfile={() => {
@@ -1274,21 +1359,15 @@ function SenfinAssistantWorkspace() {
               setSystemReadinessOpen(true);
             }}
           />
-        )}
+        ) : null}
 
         {questionnaireOpen && (
           <QuestionnaireDialog
             open={questionnaireOpen}
             onOpenChange={setQuestionnaireOpen}
-            language={language}
-            onLanguageChange={(nextLang) => {
-              setLanguage(nextLang);
-              if (auth.authenticated) {
-                void auth.updateProfile({ preferredLanguage: nextLang });
-              }
-            }}
+            language="en"
             authenticated={auth.authenticated}
-            phoneVerified={Boolean(auth.context?.phoneVerified)}
+            emailVerified={Boolean(auth.profile?.emailVerified)}
             applicationId={workflowBarData?.applicationId ?? null}
             onOpenSignIn={() => {
               setQuestionnaireOpen(false);
@@ -1415,7 +1494,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={250}>
         <AuthProvider>
-          <SenfinAssistantWorkspace />
+          <IntakeProvider><SenfinAssistantWorkspace /></IntakeProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

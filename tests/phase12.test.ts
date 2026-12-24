@@ -475,7 +475,7 @@ test('Reconciliation engine produces unified states, masked conflicts, snapshot 
   assert.equal(result.summary.bankRegistryStatus, 'pending_approved_seed');
 });
 
-test('Reconciliation evaluation metrics and all 144 unique agent tools validate cleanly', () => {
+test('Reconciliation evaluation metrics and all 145 unique agent tools validate cleanly', () => {
   const evalSummary = evaluateReconciliationCases([
     { caseId: 'n1', category: 'name_matching', expected: 'compatible_format', actual: 'compatible_format' },
     { caseId: 'd1', category: 'nic_derivation', expected: '1992-01-01', actual: '1992-01-01' },
@@ -486,7 +486,7 @@ test('Reconciliation evaluation metrics and all 144 unique agent tools validate 
   assert.equal(evalSummary.falseAutoDefaultCount, 0);
 
   const toolNames = new Set(AGENT_TOOL_CATALOG.map((t) => t.name));
-  assert.equal(toolNames.size, 144);
+  assert.equal(toolNames.size, 145);
   for (const name of [
     'get_reconciled_fields',
     'get_suggested_defaults',

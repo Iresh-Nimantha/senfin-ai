@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Senfin session check</title>
+  <style>
+    body {
+      background: #101916;
+      color: #edf7f2;
+      max-width: 36rem;
+      margin: 6vh auto;
+      padding: 1rem;
+      font: 1rem/1.65 system-ui;
+    }
+    a {
+      color: #45d6ac;
+    }
+    li {
+      border-bottom: 1px solid #2f4740;
+      padding: 0.4rem;
+    }
+  </style>
+  <h1>Senfin session check</h1>
+  <p>
+    This local check reads your current session. It does not display credentials or edit your account.
+  </p>
+  <ul aria-live="polite" id="report"></ul>
+  <a href="/">Return to Senfin</a>
+  <script type="module">
+    if (location.origin !== 'http://localhost:3000') throw Error('Local only');
+    function check(label, ok) {
+      const li = document.createElement('li');
+      li.textContent = label + ' — ' + (ok ? 'Pass' : 'Not verified');
+      document.querySelector('#report').append(li);
+    }
+    async function get(path) {
+      const r = await fetch('/api/' + path, { cache: 'no-store' });
+      return r.ok ? r.json() : null;
+    }
+    try {
+      const a = await get('auth/session'),
+        p = a?.profile;
+      check('Backend session', a?.authenticated);
+      if (a?.authenticated && p) {
+        check('Google provider', p.authenticationProvider === 'google');
+        check('Display name', !!p.displayName);
+        check('Avatar URL', !!p.avatarUrl);
+        check('Verified email', p.emailVerified);
+        check('Verified mobile', p.phoneVerified);
+        const c = await get('assistant/context'),
+          d = await get('intake');
+        check('Same session and context owner', !!p.userId && p.userId === c?.context?.userId);
+        check('Same draft owner', !!p.userId && p.userId === d?.owner);
+        check('Conversation API', !!(await get('conversations')));
+        check('Session after second request', p.userId === (await get('auth/session'))?.profile?.userId);
+      }
+    } catch {
+      check('Network response', false);
+    }
+  </script>
+</html>

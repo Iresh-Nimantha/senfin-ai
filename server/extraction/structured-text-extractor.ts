@@ -6,7 +6,6 @@ import {
   buildStructuredTextExtractionPrompt,
 } from './prompts/extraction-prompts';
 import {
-  resolveFieldSpecsForDocument,
   structuredTextExtractionOutputSchema,
   type StructuredTextExtractionOutput,
 } from './schemas/document-schemas';

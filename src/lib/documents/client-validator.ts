@@ -1,9 +1,14 @@
 export type ClientDocumentType =
+  | 'passport_bio'
+  | 'company_registration'
   | 'nic_front'
   | 'nic_back'
   | 'bank_proof'
+  | 'bank_statement'
+  | 'bank_passbook'
   | 'address_proof'
   | 'selfie'
+  | 'tin_evidence'
   | 'broker_requested';
 
 export type SupportedLang = 'en' | 'si' | 'ta';
@@ -31,6 +36,8 @@ export interface PreliminaryValidationResult {
 export const DOCUMENT_CAMERA_GUIDANCE: Readonly<
   Record<ClientDocumentType, Record<SupportedLang, string[]>>
 > = {
+  passport_bio: { en: ['Use a clear image of the passport information page.'], si: ['Use a clear passport image.'], ta: ['Use a clear passport image.'] },
+  company_registration: { en: ['Use the certificate page with the company name and registration number.'], si: ['Use the company registration certificate.'], ta: ['Use the company registration certificate.'] },
   nic_front: {
     en: [
       'Place the NIC card flat on a plain, dark surface.',
@@ -68,6 +75,8 @@ export const DOCUMENT_CAMERA_GUIDANCE: Readonly<
       'கீழ் விளிம்பில் நிழல்கள் விழுவதைத் தவிர்க்கவும்.',
     ],
   },
+  bank_statement: { en: ['Choose the account header page.'], si: ['ගිණුම් විස්තර පිටුව තෝරන්න.'], ta: ['கணக்கு விவரப் பக்கத்தைத் தேர்ந்தெடுக்கவும்.'] },
+  bank_passbook: { en: ['Choose the page with the bank, branch and account number.'], si: ['ගිණුම් අංකය ඇති පිටුව තෝරන්න.'], ta: ['கணக்கு எண் உள்ள பக்கத்தைத் தேர்ந்தெடுக்கவும்.'] },
   bank_proof: {
     en: [
       'Capture only the page showing your name, bank, branch, and account number.',
@@ -113,6 +122,7 @@ export const DOCUMENT_CAMERA_GUIDANCE: Readonly<
       'கருப்புக் கண்ணாடி இன்றி முகத்தை நடுவில் வைக்கவும்.',
     ],
   },
+  tin_evidence: { en: ['Keep the taxpayer name and TIN visible.'], si: ['TIN'], ta: ['TIN'] },
   broker_requested: {
     en: [
       'Capture the full requested document clearly without glare or cropping.',

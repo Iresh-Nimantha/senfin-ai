@@ -1,3 +1,4 @@
+import {englishAnswer} from '../../src/lib/onboarding/intake';
 import crypto from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { checkRateLimit } from '../auth/rate-limit';
@@ -367,6 +368,10 @@ export function registerPhase13Routes(app: Express): void {
       });
       if (bundle === 'forbidden') {
         res.status(403).json({ error: 'Access denied.' });
+        return;
+      }
+      if(Object.values(parsed.data.entries).flat().some(v=>typeof v==='string'&&v.trim()&&!englishAnswer(v))){
+        res.status(422).json({error:'Enter application answers in English.'});
         return;
       }
       const saved = saveDraftEntriesForUser({

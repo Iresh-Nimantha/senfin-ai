@@ -1,3 +1,5 @@
+import {useIntake} from '../../contexts/Intake';
+import { PersonalDataDeletionCard } from './PersonalDataDeletionCard';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Info, Loader2, Shield, Trash2 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -54,7 +56,9 @@ export function MemoryPrivacyPanel({
   const [memoryStatus, setMemoryStatus] = useState<string>('idle');
   const [items, setItems] = useState<MemoryItemView[]>([]);
   const [prefs, setPrefs] = useState<UserPreferencesView>(DEFAULT_PREFS);
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const {epoch}=useIntake();
+  useEffect(()=>{if(epoch){setItems([]);setPrefs(DEFAULT_PREFS)}},[epoch]);
+  const [selectedMemory, selectMemory] = useState<string>();
 
   const loadMemoryData = useCallback(async () => {
     if (!authenticated) {
@@ -89,7 +93,7 @@ export function MemoryPrivacyPanel({
 
   useEffect(() => {
     void loadMemoryData();
-  }, [loadMemoryData]);
+  }, [loadMemoryData,epoch]);
 
   const updatePref = async (patch: Partial<UserPreferencesView>) => {
     setSaving(true);
@@ -124,58 +128,6 @@ export function MemoryPrivacyPanel({
       );
     } catch {
       setErrorMsg('Failed to save preference.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteItem = async (id: string) => {
-    setSaving(true);
-    setErrorMsg(null);
-    setStatusNote(null);
-    try {
-      const resp = await fetch(`/api/memory/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!resp.ok) {
-        setErrorMsg('Unable to remove memory item.');
-        return;
-      }
-      setItems((prev) => prev.filter((item) => item.id !== id));
-      setStatusNote('Memory removed and suppressed from automatic re-learning.');
-    } catch {
-      setErrorMsg('Network error removing memory.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleClearAll = async () => {
-    setSaving(true);
-    setErrorMsg(null);
-    setStatusNote(null);
-    try {
-      const resp = await fetch('/api/memory/clear', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true, suppressKeys: true }),
-      });
-      const data = (await resp.json()) as { status?: string; deletedCount?: number; error?: string };
-      if (!resp.ok) {
-        setErrorMsg(data.error || 'Unable to clear memories.');
-        return;
-      }
-      setItems([]);
-      setConfirmClearAll(false);
-      setStatusNote(
-        data.status === 'schema_pending'
-          ? 'No database memory table is deployed yet; nothing needed clearing.'
-          : 'Optional AI memories cleared.',
-      );
-    } catch {
-      setErrorMsg('Network error clearing memories.');
     } finally {
       setSaving(false);
     }
@@ -229,6 +181,7 @@ export function MemoryPrivacyPanel({
         </div>
       ) : (
         <>
+          <PersonalDataDeletionCard key={selectedMemory} memoryId={selectedMemory}/>
           {memoryStatus === 'schema_pending' && (
             <div className="flex items-start gap-2 rounded-xl border border-border bg-warning-surface p-3 text-warning-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -339,36 +292,6 @@ export function MemoryPrivacyPanel({
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-semibold text-foreground">Saved AI memory ({items.length})</p>
-              {items.length > 0 && !confirmClearAll && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => setConfirmClearAll(true)}
-                >
-                  Clear all memory
-                </Button>
-              )}
-              {confirmClearAll && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={saving}
-                    onClick={() => void handleClearAll()}
-                  >
-                    Confirm clear
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => setConfirmClearAll(false)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              )}
             </div>
 
             {loading ? (
@@ -401,7 +324,7 @@ export function MemoryPrivacyPanel({
                       variant="ghost"
                       aria-label={`Delete ${formatMemoryCategory(item.memoryType)} memory`}
                       disabled={saving}
-                      onClick={() => void handleDeleteItem(item.id)}
+                      onClick={() => selectMemory(item.id)}
                       className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />

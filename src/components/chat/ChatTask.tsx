@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useIntake } from '../../contexts/Intake';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/src/contexts/AuthContext';
-import { PhoneVerificationPanel } from '@/src/components/auth/PhoneVerificationPanel';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import type { UiDictionary } from '@/src/lib/i18n/dictionaries';
@@ -23,8 +23,8 @@ export function ChatTask({ intent, t, onAction, onStart, hasDraft, renderPanel }
   onStart: () => Promise<void>; hasDraft: boolean;
 }) {
   const auth = useAuth();
+  const intake=useIntake();
   const [name, setName] = useState(auth.profile?.displayName ?? '');
-  const [changingPhone, setChangingPhone] = useState(false);
   const [continueDraft, setContinueDraft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -36,42 +36,41 @@ export function ChatTask({ intent, t, onAction, onStart, hasDraft, renderPanel }
     finally { setBusy(false); }
   };
   const registration = ['registration_start', 'registration_resume'].includes(intent);
+  const hasPreparation = Object.values(intake.draft).some(field => field.value && !field.rejected);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!registration || hasDraft || hasPreparation || !auth.profile?.emailVerified) return;
+    fetch('/api/system/status').then(r => r.json()).then(data => setLive(data.liveOnboardingEnabled === true)).catch(() => setLive(false));
+  }, [registration, hasDraft, hasPreparation, auth.profile?.emailVerified]);
   const phone = intent === 'phone_verification';
   const profile = intent === 'profile_management';
   const label = Object.hasOwn(actions, intent) ? actions[intent as keyof typeof actions] : null;
   if (!registration && !phone && !profile && !label) return null;
-  const verified = auth.profile?.phoneVerified || auth.context?.phoneVerified;
+  const verified = auth.profile?.emailVerified;
   if (intent === 'document_upload') return renderPanel('documents');
+  if (registration && auth.authenticated && verified && hasPreparation) {
+    return <Button size="sm" onClick={() => intake.show('Application')}>Open your saved application</Button>;
+  }
   if (auth.authenticated && verified && hasDraft &&
       (continueDraft || ['registration_resume', 'field_correction', 'missing_information', 'category_confirmation'].includes(intent))) {
     return renderPanel('questionnaire');
   }
-  const firstName = auth.profile?.displayName?.trim().split(/\s+/)[0];
   const signIn = !auth.authenticated && !intent.startsWith('document_') && intent !== 'human_support';
   return (
     <div className="mt-3 max-w-lg space-y-3 rounded-2xl border border-border bg-surface p-3 text-sm">
       {signIn ? (
         <Button size="sm" onClick={() => onAction('sign_in')}>{t.signIn} to continue</Button>
-      ) : (phone || registration) && (!verified || changingPhone) ? (
-        <>
-          <p>{firstName ? firstName + ', ' : ''}use this secure form. Keep your code out of chat.</p>
-          <PhoneVerificationPanel t={t} isChangeFlow={changingPhone} onVerified={() => {
-            setChangingPhone(false);
-            void auth.refreshAuthState();
-          }}
-            onSessionExpired={() => onAction('sign_in')} />
-        </>
       ) : phone ? (
-        <>
-          <p>Your mobile number is verified.</p>
-          <Button size="sm" variant="outline" onClick={() => setChangingPhone(true)}>Change mobile number</Button>
-        </>
+        <p>Phone verification is disabled.</p>
+      ) : registration && !verified ? (
+        <p>Sign in with a confirmed email to continue.</p>
       ) : registration ? (
         <>
-          <p>{hasDraft ? 'Continue your saved CDS application.' : 'Create a private CDS draft? You can review it before submission.'}</p>
-          <Button size="sm" disabled={busy} onClick={() => hasDraft ? setContinueDraft(true) : void run(async () => { await onStart(); setContinueDraft(true); })}>
-            {busy ? 'Starting…' : hasDraft ? 'Continue application' : 'Create draft'}
-          </Button>
+          {!hasDraft && <Button size="sm" onClick={() => intake.show('Prepare')}>Start CDS application</Button>}
+          {hasDraft && <p>Continue your saved CDS application.</p>}
+          {(hasDraft || live) && <Button size="sm" disabled={busy} onClick={() => hasDraft ? setContinueDraft(true) : void run(async () => { await onStart(); setContinueDraft(true); })}>
+            {busy ? 'Starting…' : hasDraft ? 'Continue application' : 'Create broker application'}
+          </Button>}
         </>
       ) : profile ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
