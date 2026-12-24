@@ -1346,11 +1346,12 @@ function SenfinAssistantWorkspace() {
         open={authDialogOpen}
         onOpenChange={setAuthDialogOpen}
         supabaseAuthConfigured={auth.supabaseAuthConfigured}
-        oauthCallbackUrl={auth.oauthCallbackUrl}
         standaloneAppUrl={auth.standaloneAppUrl}
         isInIframe={auth.isInIframe}
         isStartingOAuth={auth.isStartingOAuth}
         authError={auth.authError}
+        sessionFailed={auth.status === "error"}
+        onRetrySession={() => void auth.refreshAuthState()}
         guest={auth.guest}
         onContinueWithGoogle={() => void auth.startGoogleSignIn()}
         onClearError={auth.clearAuthError}

@@ -43,7 +43,8 @@ export function getServerConfig(): ServerConfig {
   const envAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   const envPublicAppUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
   const vercelHost = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_URL;
-  const rawAppUrl = envAppUrl || envPublicAppUrl || (vercelHost ? 'https://' + vercelHost : '') || `http://localhost:${port}`;
+  const vercelOrigin = vercelHost ? 'https://' + vercelHost : '';
+  const rawAppUrl = envAppUrl || envPublicAppUrl || vercelOrigin || `http://localhost:${port}`;
 
   const appOrigin = normalizeOrigin(rawAppUrl);
   const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
@@ -61,6 +62,7 @@ export function getServerConfig(): ServerConfig {
     Number.isInteger(rawTimeout) && rawTimeout >= 5000 && rawTimeout <= 120000 ? rawTimeout : 30000;
 
   const supabaseUrl = (
+    (process.env.VERCEL === '1' && process.env.SUPABASE_URL) ||
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     process.env.VITE_SUPABASE_URL ||
     ''
@@ -69,6 +71,7 @@ export function getServerConfig(): ServerConfig {
     .replace(/\/+$/, '');
 
   const supabasePublishableKey = (
+    (process.env.VERCEL === '1' && process.env.SUPABASE_PUBLISHABLE_KEY) ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
     ''
@@ -101,8 +104,9 @@ export function getServerConfig(): ServerConfig {
 
   // Security gates: opt-in only via explicit environment flags
   const liveOnboardingEnabled = process.env.ENABLE_LIVE_ONBOARDING === 'true';
-  const documentUploadsEnabled = process.env.ENABLE_DOCUMENT_UPLOADS === 'true';
-  const groqVisionApproved = process.env.GROQ_VISION_APPROVED === 'true';
+  const documentUploadsEnabled = process.env.ENABLE_DOCUMENT_UPLOADS === 'true' &&
+    (process.env.VERCEL !== '1' || !!process.env.DOCUMENT_JOB_SIGNING_SECRET?.trim());
+  const groqVisionApproved = process.env.GROQ_VISION_APPROVED === 'true' && !!process.env.GROQ_VISION_MODEL?.trim();
   const documentExternalAiEnabled = process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true';
   const extractionPipelineEnabled = process.env.ENABLE_EXTRACTION_PIPELINE === 'true';
   const rawVisionModel = (process.env.GROQ_VISION_MODEL || '').trim();
@@ -148,7 +152,7 @@ export function validateStartup(settings: ServerConfig): void {
   const preview = settings.nodeEnv === 'development' && env.ALLOW_LOCAL_PREVIEW === 'true' &&
     !settings.supabaseUrl && !settings.supabasePublishableKey && !settings.groqConfigured &&
     !settings.liveOnboardingEnabled && !settings.documentUploadsEnabled && !settings.documentExternalAiEnabled;
-  if (!preview) {
+  if (!preview && env.VERCEL !== '1') {
     if (!env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL.replace(/\/+$/, '') !== settings.supabaseUrl ||
         !/^https?:\/\//.test(settings.supabaseUrl) || normalizeOrigin(settings.supabaseUrl) !== settings.supabaseUrl)
       errors.push('VITE_SUPABASE_URL (must match SSR origin)');
@@ -158,11 +162,11 @@ export function validateStartup(settings: ServerConfig): void {
   }
   if (settings.groqVisionApproved && !env.GROQ_VISION_MODEL?.trim()) errors.push('GROQ_VISION_MODEL');
   if (settings.documentUploadsEnabled && !env.DOCUMENT_JOB_SIGNING_SECRET?.trim()) errors.push('DOCUMENT_JOB_SIGNING_SECRET');
-  if (env.EMBEDDING_API_KEY) {
+  if (env.EMBEDDING_API_KEY?.trim() && env.EMBEDDING_PROVIDER?.trim()) {
     if (!['google', 'gemini'].includes(env.EMBEDDING_PROVIDER || '')) errors.push('EMBEDDING_PROVIDER');
     if (env.EMBEDDING_MODEL && env.EMBEDDING_MODEL.replace(/^models\//, '') !== 'gemini-embedding-001') errors.push('EMBEDDING_MODEL');
   }
-  if (!!env.UPSTASH_REDIS_REST_URL !== !!env.UPSTASH_REDIS_REST_TOKEN)
+  if (env.VERCEL !== '1' && !!env.UPSTASH_REDIS_REST_URL !== !!env.UPSTASH_REDIS_REST_TOKEN)
     errors.push('UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN');
   if (errors.length) throw new Error('Missing or invalid .env settings: ' + errors.join(', '));
 }

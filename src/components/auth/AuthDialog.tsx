@@ -14,11 +14,12 @@ interface AuthDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   supabaseAuthConfigured: boolean;
-  oauthCallbackUrl: string;
   standaloneAppUrl?: string;
   isInIframe?: boolean;
   isStartingOAuth: boolean;
   authError: string | null;
+  onRetrySession: () => void;
+  sessionFailed: boolean;
   guest: GuestSessionInfo;
   onContinueWithGoogle: () => void;
   onClearError: () => void;
@@ -28,11 +29,12 @@ export function AuthDialog({
   open,
   onOpenChange,
   supabaseAuthConfigured,
-  oauthCallbackUrl,
   standaloneAppUrl,
   isInIframe = false,
   isStartingOAuth,
   authError,
+  sessionFailed,
+  onRetrySession,
   guest,
   onContinueWithGoogle,
   onClearError,
@@ -79,10 +81,9 @@ export function AuthDialog({
 
           {!supabaseAuthConfigured && (
             <div className="rounded-xl border border-border bg-surface p-3 text-xs leading-relaxed text-muted-foreground">
-              <p className="font-semibold text-foreground">Sign-in not configured yet</p>
+              <p className="font-semibold text-foreground">{sessionFailed ? 'Unable to reach sign-in' : 'Sign-in is temporarily unavailable'}</p>
               <p className="mt-1">
-                Configure your Supabase publishable key and enable Google sign-in in Supabase Auth
-                to activate authentication.
+                Please retry in a moment.
               </p>
             </div>
           )}
@@ -106,8 +107,8 @@ export function AuthDialog({
           ) : (
             <Button
               variant="outline"
-              onClick={onContinueWithGoogle}
-              disabled={isStartingOAuth || !supabaseAuthConfigured}
+              onClick={supabaseAuthConfigured ? onContinueWithGoogle : onRetrySession}
+              disabled={isStartingOAuth}
               className="h-11 w-full gap-2.5 rounded-xl border-border bg-background text-foreground shadow-xs hover:bg-muted/70"
             >
               {isStartingOAuth ? (
@@ -118,23 +119,12 @@ export function AuthDialog({
               ) : (
                 <>
                   <GoogleIcon className="h-[18px] w-[18px]" />
-                  {ctaLabel}
+                  {supabaseAuthConfigured ? ctaLabel : 'Retry connection'}
                 </>
               )}
             </Button>
           )}
 
-          {!supabaseAuthConfigured && (
-            <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-              OAuth callback:{' '}
-              <code className="inline-block max-w-full overflow-x-auto whitespace-nowrap rounded bg-muted px-1.5 py-0.5 align-middle text-[10px]">
-                {oauthCallbackUrl}
-              </code>
-            </p>
-          )}
-          <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-            Mobile OTP is only requested later when starting a CDS registration.
-          </p>
         </div>
       </DialogContent>
     </Dialog>

@@ -34,13 +34,8 @@ export function isForbiddenClientKey(keyName: string): boolean {
 }
 
 export function getPublicAppConfig(): PublicAppConfig {
-  const metaEnv =
-    typeof import.meta !== 'undefined' && import.meta.env
-      ? (import.meta.env as Record<string, string | undefined>)
-      : {};
-
-  const supabaseUrl = (metaEnv.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).trim();
-  const supabasePublishableKey = (metaEnv.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  const supabaseUrl = (import.meta.env?.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).trim();
+  const supabasePublishableKey = (import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
 
   return {
     supabaseUrl,

@@ -1,0 +1,8 @@
+.env*
+*.log
+dist/
+server.js
+/tests/
+/docs/
+/supabase/
+.playwright-cli/

@@ -16,6 +16,11 @@ export default defineConfig(({ mode }) => {
       );
     }
   }
+  if (process.env.VERCEL === '1') {
+    publicEnv.VITE_SUPABASE_URL = process.env.SUPABASE_URL || publicEnv.VITE_SUPABASE_URL;
+    publicEnv.VITE_SUPABASE_PUBLISHABLE_KEY =
+      process.env.SUPABASE_PUBLISHABLE_KEY || publicEnv.VITE_SUPABASE_PUBLISHABLE_KEY;
+  }
   const key = publicEnv.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (key && !key.startsWith("sb_publishable_")) {
     let role;
@@ -30,6 +35,10 @@ export default defineConfig(({ mode }) => {
       throw new Error("Use a Supabase publishable or legacy anon key only.");
   }
   return {
+    define: {
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(publicEnv.VITE_SUPABASE_URL || ''),
+      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(key || ''),
+    },
     envPrefix: ["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"],
     plugins: [
       react(),
