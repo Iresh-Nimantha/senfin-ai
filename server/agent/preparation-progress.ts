@@ -65,6 +65,8 @@ export function preparationProgressReply(
   const broker = brokerStatus
     ? ' Broker application status: ' + brokerStatus.replaceAll('_', ' ') + '.'
     : '';
+  if (!section && brokerStatus && ['submitted','under_review','approved','rejected'].includes(brokerStatus))
+    return 'Your Senfin application is ' + brokerStatus.replaceAll('_',' ') + '. Open messages for review updates.';
   if (state.status === 'unavailable') {
     return (
       'I couldn’t verify your saved draft. Open your application and retry loading it.' +

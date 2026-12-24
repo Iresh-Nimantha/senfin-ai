@@ -50,6 +50,7 @@ export const uploadIntentRequestSchema = z
 export const completeUploadRequestSchema = z
   .object({
     intentId: z.string().uuid(),
+    ticket: z.string().max(2500).optional(),
     documentId: z.string().uuid(),
     idempotencyKey: z.string().trim().min(6).max(120).optional(),
   })
@@ -57,6 +58,7 @@ export const completeUploadRequestSchema = z
 
 export const confirmClassificationSchema = z
   .object({
+    applicationId: documentUuidSchema.optional(),
     confirmedDocumentType: requestedDocumentTypeSchema,
     confirm: z.literal(true, {
       message: 'Explicit confirmation is required to set the document classification.',

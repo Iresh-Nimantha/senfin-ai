@@ -1,3 +1,6 @@
+import { generateKnowledgeEmbedding, getEmbeddingConfig } from '../../rag/embeddings';
+import { cosineSimilarity } from '../../rag/hybrid-retrieval';
+import { redactPotentialPii } from '../../../src/lib/security/sanitize';
 import { searchPublishedKnowledge } from '../../rag/published-search';
 import { bankDirectoryLabel, lookupBankRouting } from '../../../src/lib/onboarding/bank-directory';
 import { z } from 'zod';
@@ -184,7 +187,37 @@ const REFERENCE_KNOWLEDGE: ReadonlyArray<{
   },
 ];
 
-function searchReferenceKnowledge(query: string): {
+let referenceVectors: Promise<number[][] | null> | undefined;
+let referenceModel = '';
+
+async function referenceScores(query: string) {
+  const config = getEmbeddingConfig();
+  if (!config.supported || !config.apiKeyConfigured || !query.trim()) return [];
+  if (referenceModel !== config.model) {
+    referenceModel = config.model;
+    referenceVectors = undefined;
+  }
+  if (!referenceVectors) {
+    referenceVectors = Promise.all(REFERENCE_KNOWLEDGE.map(async item => {
+      const result = await generateKnowledgeEmbedding(item.title + '\n' + item.content, {
+        taskType: 'RETRIEVAL_DOCUMENT', signal: AbortSignal.timeout(4200),
+      });
+      return result.vector;
+    })).then(vectors => {
+      if (vectors.every(vector => vector !== null)) return vectors as number[][];
+      referenceVectors = undefined;
+      return null;
+    });
+  }
+  const [documents, question] = await Promise.all([
+    referenceVectors,
+    generateKnowledgeEmbedding(redactPotentialPii(query).slice(0, 500), { signal: AbortSignal.timeout(4200) }),
+  ]);
+  const vector = question.vector;
+  return documents && vector ? documents.map(doc => cosineSimilarity(doc, vector)) : [];
+}
+
+function searchReferenceKnowledge(query: string, similarities: number[] = []): {
   matches: SourceReference[];
   snippets: Array<{ sourceId: string; title: string; content: string; section: string; version: string }>;
 } {
@@ -193,7 +226,7 @@ function searchReferenceKnowledge(query: string): {
     .split(/[^a-z0-9\u0D80-\u0DFF\u0B80-\u0BFF]+/)
     .filter((t) => t.length >= 2);
 
-  const scored = REFERENCE_KNOWLEDGE.map((item) => {
+  const scored = REFERENCE_KNOWLEDGE.map((item, index) => {
     let score = 0;
     const hay = `${item.title} ${item.content} ${item.tags.join(' ')}`.toLowerCase();
     for (const token of tokens) {
@@ -201,7 +234,8 @@ function searchReferenceKnowledge(query: string): {
         score += 1;
       }
     }
-    return { item, score };
+    const similarity = similarities[index] ?? 0;
+    return { item, score: score + (similarity > 0.55 ? similarity * 3 : 0) };
   })
     .filter((entry) => entry.score > 0 || tokens.length === 0)
     .sort((a, b) => b.score - a.score)
@@ -234,14 +268,15 @@ async function retrievePublicGuidance(query: string, ctx: AgentContextBundle): P
   if (published.length) {
     return {
       status: 'ok',
-      data: { results: published.map(({ citation, content }) => ({ ...citation, content })), retrieval: 'published_keyword' },
+      data: { results: published.map(({ citation, content }) => ({ ...citation, content })), retrieval: 'published_knowledge' },
       sources: published.map(result => result.citation),
     };
   }
-  const fallback = searchReferenceKnowledge(query);
+  const similarities = await referenceScores(query);
+  const fallback = searchReferenceKnowledge(query, similarities);
   return {
     status: fallback.matches.length ? 'ok' : 'empty',
-    data: { results: fallback.snippets, retrieval: 'bundled_reference' },
+    data: { results: fallback.snippets, retrieval: similarities.length ? 'bundled_hybrid' : 'bundled_reference' },
     sources: fallback.matches,
   };
 }
@@ -445,16 +480,16 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
       }
       const { data: row } = await client
         .from('onboarding_applications')
-        .select('reference_code, status, stage, updated_at')
+        .select('id, status, current_stage, updated_at')
         .eq('id', appId)
         .eq('user_id', ctx.internalAuth.userId)
         .maybeSingle();
 
-      const r = row as { reference_code?: string | null; status?: string; stage?: string; updated_at?: string } | null;
+      const r = row as { id?: string; status?: string; current_stage?: string; updated_at?: string } | null;
       const status = (r?.status ?? ctx.summary.applicationStatus) as NonNullable<typeof ctx.summary.applicationStatus>;
-      const dbStage = ((r?.stage ?? ctx.summary.currentStage) || 'verify') as 'verify' | 'complete' | 'review';
+      const dbStage = ((r?.current_stage ?? ctx.summary.currentStage) || 'verify') as 'verify' | 'complete' | 'review';
       const updatedAtLabel = r?.updated_at ? new Date(r.updated_at).toLocaleDateString('en-LK') : 'Recently';
-      const reference = r?.reference_code || 'Active draft';
+      const reference = r?.id ? 'SF-' + r.id.slice(0,8).toUpperCase() : 'Active draft';
 
       return {
         status: 'ok',

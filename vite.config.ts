@@ -45,6 +45,15 @@ export default defineConfig(({ mode }) => {
             return;
           }
           const distDir = path.resolve(import.meta.dirname, "dist");
+          const ocr = path.join(distDir, 'ocr');
+          fs.mkdirSync(ocr, { recursive: true });
+          const assets = [
+            'tesseract.js/dist/worker.min.js',
+            'tesseract.js-core/tesseract-core-lstm.wasm.js',
+            ...['eng','sin','tam'].map(lang => '@tesseract.js-data/' + lang + '/4.0.0/' + lang + '.traineddata.gz'),
+          ];
+          for (const asset of assets)
+            fs.copyFileSync(path.join('node_modules', asset), path.join(ocr, path.basename(asset)));
           const srcAssets = path.resolve(import.meta.dirname, "src/assets");
           const distAssets = path.resolve(distDir, "src/assets");
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

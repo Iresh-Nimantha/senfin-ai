@@ -333,7 +333,7 @@ function Details({
                           : 'Confirm'}
                   </Button>
                 )}
-                {item && !item.rejected && Boolean(value) && !question && (
+                {item && !item.rejected && Boolean(value) && !hidden && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -351,11 +351,40 @@ function Details({
   );
 }
 
-function ApplicationCard({ applicationId, documents }: { applicationId?: string | null; documents: () => void }) {
-  const { draft, add, revision, owner, status, show } = useIntake();
+type ReviewActions = {
+  live: boolean;
+  brokerStatus: string;
+  onSubmitted: () => void;
+  onMessages: () => void;
+  startApplication: () => Promise<void>;
+};
+
+function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmitted, onMessages, startApplication }:
+  ReviewActions & { applicationId?: string | null; documents: () => void }) {
+  const { draft, add, revision, status, show } = useIntake();
   const form = applicationForm(draft);
   const stages = applicationStages(draft, form);
-  const [review, setReview] = useState<{ revision: number; changed: string[]; count: number }>();
+  const [review, setReview] = useState<{
+    revision: number; draftRevision: number; issues: string[];
+    files: {id: string; original_filename: string; document_type: string}[];
+  }>();
+  const [consent, setConsent] = useState(false);
+  const [advice, setAdvice] = useState<{field:string; tip:string; revision:number}>();
+  const [checking, setChecking] = useState(false);
+  async function askForHelp() {
+    setChecking(true);
+    try {
+      const response = await fetch('/api/intake/advice', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({application: applicationId, draftRevision: revision}),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.advice) throw Error();
+      setAdvice({...result.advice, revision:result.revision});
+    } catch { tell('Use the field instructions below to continue.'); }
+    finally { setChecking(false); }
+  }
+  const [submitted, setSubmitted] = useState('');
   const [busy, wait] = useState(false);
   const [notice, tell] = useState('');
   const [editing, edit] = useState('');
@@ -365,41 +394,57 @@ function ApplicationCard({ applicationId, documents }: { applicationId?: string 
   const options = new Map(form.rows.map(row => [row.key, optionalAnswer(row, draft,
     profile?.emailVerified ? profile.email : null)]));
   const suggestions = [...options.values()].filter(option => option?.kind === 'suggestion').length;
-  const next = form.next;
+  const guidance = advice?.revision === revision && status === 'Saved' ? advice : undefined;
+  const next = form.pending.find(row => row.key === guidance?.field) ?? form.next;
   const quickConfirm = confirmationBatch(draft, form.pending.filter(row => !row.issue &&
     !/(?:number|account|tin|passport|existing_cds)/.test(row.key)).map(row => row.key));
   useEffect(() => {
     setReview(undefined);
+    setConsent(false);
     tell('');
   }, [revision]);
   async function save() {
     wait(true);
     tell('');
     try {
-      const response = await fetch('/api/intake/application', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          application: applicationId,
-          owner,
-          draftRevision: revision,
-          ...(review ? { confirm: true, revision: review.revision } : {}),
-        }),
-      });
+      if (!applicationId) {
+        await startApplication();
+        return;
+      }
+      const response = review
+        ? await fetch('/api/intake/review', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ application: applicationId, draftRevision: revision,
+              revision: review.revision, documents: review.files.map(file => file.id),
+              consent: 'senfin-review-v1' }),
+          })
+        : await fetch('/api/intake/review?application=' + applicationId, {cache:'no-store'});
       const result = await response.json();
       if (!response.ok) throw Error(result.message || 'Unable to check this application.');
-      if (review) {
-        if (!result.verified) throw Error('Save not verified. Refresh to check the application.');
-        tell('Saved and verified. Your application has not been submitted.');
-        setReview(undefined);
-      } else if (Number.isInteger(result.revision)) setReview(result);
-      else throw Error('Unable to verify the application revision.');
+      if (review || ['submitted','under_review','approved','rejected'].includes(result.status)) {
+        setSubmitted(result.status);
+        onSubmitted();
+      } else if (result.draftRevision === revision) {
+        setReview(result);
+        setConsent(false);
+      } else throw Error('Your draft changed. Reload and review the latest answers.');
     } catch (error) {
       setReview(undefined);
+      setConsent(false);
       tell(error instanceof Error ? error.message : 'Unable to verify the application.');
     } finally {
       wait(false);
     }
+  }
+  const finalStatus = ['under_review', 'approved', 'rejected'].includes(brokerStatus)
+    ? brokerStatus : submitted || brokerStatus || context?.applicationStatus || '';
+  if (['submitted','under_review','approved','rejected'].includes(finalStatus)) {
+    return <section className="grid gap-3 py-4 text-sm">
+      <h3 className="font-semibold">Senfin Securities Limited</h3>
+      <p role="status">{finalStatus === 'submitted' ? 'Submitted for review' : finalStatus.replaceAll('_',' ')}</p>
+      <p>Application · SF-{applicationId?.slice(0,8).toUpperCase()}</p>
+      <Button onClick={onMessages}>Messages and review updates</Button>
+    </section>;
   }
   return (
     <section lang="en" className="mt-4 grid gap-4 text-sm">
@@ -442,13 +487,26 @@ function ApplicationCard({ applicationId, documents }: { applicationId?: string 
       </div>
       <details>
         <summary className="cursor-pointer">Document checklist</summary>
-        <ul className="list-inside list-disc">{form.documentChecklist.map(name=><li key={name}>{name}</li>)}</ul>
+        <ul className="list-inside list-disc">{form.documentChecklist.map(name=><li key={name}>{name}</li>)}{live && form.canSaveToBroker && <li>Selfie</li>}</ul>
       </details>
-      <div><Button variant="outline" onClick={documents}>Add documents for this application</Button></div>
-      {next && (
+      <div className="flex flex-wrap gap-2">
+        {live && !applicationId && <Button disabled={busy || status !== 'Saved'} onClick={save}>Create broker application</Button>}
+        <Button variant="outline" disabled={busy} onClick={async () => {
+          if (live && !applicationId) {
+            wait(true);
+            try { await startApplication(); } catch { tell('Unable to create the application. Try again.'); return; }
+            finally { wait(false); }
+          }
+          documents();
+        }}>Add documents for this application</Button>
+        {applicationId && <Button variant="outline" onClick={onMessages}>Messages</Button>}
+      </div>
+      {next && !review && (
         <div className="rounded-xl bg-accent p-3">
           <p className="mb-2 font-medium">Next detail · {next.label}</p>
           {next.issue && <p role="alert">{next.issue}</p>}
+          {guidance && <p role="status">{guidance.tip}</p>}
+          {applicationId && <Button variant="outline" size="sm" disabled={checking || status !== 'Saved'} onClick={askForHelp}>{checking ? 'Checking…' : 'Ask AI for help'}</Button>}
           <Details language="en" keys={[next.key]} question key={next.key} />
         </div>
       )}
@@ -528,36 +586,24 @@ function ApplicationCard({ applicationId, documents }: { applicationId?: string 
       {form.category === 'resident_individual' && draft.dividend_bank_account?.value.length === 15 && (
         <p className="text-xs text-muted-foreground">The CSE Mobile App format uses digits 4–15. Your evidence retains the full number.</p>
       )}
-      {form.ready &&
-        (!form.canSaveToBroker ? <p>Review these prepared answers through the account category’s CDS or broker channel.</p> : !applicationId ? (
-          <p>
-            No linked application. Your answers remain in your private draft until you open an eligible
-            broker application.
-          </p>
-        ) : (
-          <>
-            {review && (
-              <div className="grid gap-2 rounded-xl bg-accent p-3">
-                <p>
-                  Review all {review.count} answers above. Saving updates your application without
-                  submitting it.
-                </p>
-                {review.changed.length > 0 && (
-                  <p>Existing answers to replace · {review.changed.join(', ')}</p>
-                )}
-              </div>
-            )}
-            <Button disabled={busy || status !== 'Saved'} onClick={save}>
-              {review ? 'Confirm and save application' : 'Review application changes'}
-            </Button>
-            {review && (
-              <Button disabled={busy} variant="ghost" onClick={() => setReview(undefined)}>
-                Cancel
-              </Button>
-            )}
-          </>
-        ))}
-      <p role="status">{busy ? (review ? 'Saving and verifying…' : 'Checking application…') : notice}</p>
+      {live && applicationId && form.ready && (
+        <div className="grid gap-3">
+          {review && <div className="grid gap-3 rounded-xl bg-accent p-3">
+            <h3 className="font-semibold">Review your answers and documents</h3>
+            {review.files.map(file => <p key={file.id}>{file.document_type.replaceAll('_',' ')} · {file.original_filename}</p>)}
+            {review.issues.map(issue => <p key={issue} role="alert">{issue}</p>)}
+            {!review.issues.length && <label className="flex items-start gap-2">
+              <input type="checkbox" disabled={busy} checked={consent} onChange={event => setConsent(event.target.checked)} />
+              I confirm that the information and documents are accurate and complete. I consent to Senfin Securities Limited
+              processing my personal details and documents for CDS application review. I request broker review of this application.
+            </label>}
+          </div>}
+          <Button disabled={busy || status !== 'Saved' || !!review && (!consent || !!review.issues.length)}
+            onClick={save}>{review ? 'Submit for review' : 'Review before submitting'}</Button>
+          {review && <Button variant="ghost" disabled={busy} onClick={() => setReview(undefined)}>Back to editing</Button>}
+        </div>
+      )}
+      <p role="status">{busy ? 'Checking application…' : notice}</p>
       <Button variant="outline" onClick={() => show('Review')}>
         Back to document review
       </Button>
@@ -569,12 +615,11 @@ export function IntakePanel({
   applicationId,
   onAccepted,
   documents,
-  brokerReview,
-}: {
+  ...reviewActions
+}: ReviewActions & {
   applicationId?: string | null;
   onAccepted: () => void;
   documents: () => void;
-  brokerReview?: () => void;
   language: SupportedLocale;
 }) {
   const { profile } = useAuth();
@@ -625,7 +670,11 @@ export function IntakePanel({
     (field) => field.group === view && field.required && field.status !== 'Confirmed',
   );
   const step = preparing ? 1 : summary || view === 'Complete' ? 3 : 2;
-  const openDocuments = () => {
+  const openDocuments = async () => {
+    if (reviewActions.live && !applicationId) {
+      try { await reviewActions.startApplication(); }
+      catch { setNote('Unable to create the broker application. Please retry.'); return; }
+    }
     show('');
     documents();
   };
@@ -691,8 +740,8 @@ export function IntakePanel({
         <div className="mt-4 space-y-3 text-sm">
           <p className="font-semibold">{change.label}</p>
           <p>Check the proposed value, then choose Confirm and save or type CONFIRM in chat.</p>
-          <p className="break-words">Current · {change.key === 'date_of_birth' && change.before?.value ? displayDate(change.before.value) : change.before?.value || 'Blank'}</p>
-          <p className="break-words">Proposed · {change.key === 'date_of_birth' ? displayDate(change.value) : change.value}</p>
+          <p className="break-words">Current · {change.key === 'dividend_bank_account' && change.before?.value ? '•••• ' + change.before.value.slice(-4) : change.key === 'date_of_birth' && change.before?.value ? displayDate(change.before.value) : change.before?.value || 'Blank'}</p>
+          <p className="break-words">Proposed · {change.key === 'dividend_bank_account' && !change.remove ? '•••• ' + change.value.slice(-4) : change.remove ? 'Remove from private draft' : change.key === 'date_of_birth' ? displayDate(change.value) : change.value}</p>
           {change.key === 'date_of_birth' && <p>Dates use DD/MM/YYYY. Check against your NIC before confirming.</p>}
           {change.key === 'full_legal_name' && (
             <p>
@@ -712,7 +761,7 @@ export function IntakePanel({
               show('Review');
             }}
           >
-            Confirm and save
+            {change.remove ? 'Confirm removal' : 'Confirm and save'}
           </Button>
           <Button
             variant="ghost"
@@ -743,7 +792,7 @@ export function IntakePanel({
           </Button>
         </div>
       ) : view === 'Application' ? (
-        <ApplicationCard applicationId={applicationId} documents={documents} key={applicationId} />
+        <ApplicationCard {...reviewActions} applicationId={applicationId} documents={documents} key={applicationId} />
       ) : hasProposal ? (
         <div className="mt-3 space-y-3 text-sm">
           <p>
@@ -994,7 +1043,7 @@ export function IntakePanel({
                   {state.missingEvidence.length > 0 && (
                     <li>{state.missingEvidence.length} core documents without saved scan details</li>
                   )}
-                  <li>Staff identity review, approved declarations and consent</li>
+                  <li>Staff identity review and consent</li>
                 </ul>
               )}
 
@@ -1023,21 +1072,8 @@ export function IntakePanel({
                         </li>
                       ))}
                   </ul>
-                  <p className="text-sm">
-                    Identity checks, official declarations and consent still need review. Submission is
-                    unavailable.
-                  </p>
-                  {brokerReview && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        show('');
-                        brokerReview();
-                      }}
-                    >
-                      Open broker application
-                    </Button>
-                  )}
+                  <p className="text-sm">Check the application and documents before submitting for review.</p>
+                  <Button onClick={() => show('Application')}>Open application</Button>
                 </>
               )}
 

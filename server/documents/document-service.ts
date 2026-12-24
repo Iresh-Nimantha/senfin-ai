@@ -1,5 +1,6 @@
 import { validReplacement } from '../../src/lib/documents/slots';
 import crypto from 'node:crypto';
+import { issueUploadTicket, readUploadTicket } from './upload-ticket';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { APPLICANT_EDITABLE_STATUSES } from '../../src/lib/supabase/types';
 import {
@@ -226,6 +227,8 @@ export class DocumentService {
       uploadToken: signed.data.token,
       createdAt: now.toISOString(),
     };
+    const secret = process.env.DOCUMENT_JOB_SIGNING_SECRET?.trim();
+    if (secret) intent.ticket = issueUploadTicket(intent, secret);
     saveUploadIntent(intent);
 
     await this.repo.recordSanitizedAuditEvent({
@@ -410,6 +413,7 @@ export class DocumentService {
     emailVerified?: boolean;
     intentId: string;
     documentId: string;
+    ticket?: string;
   }): Promise<
     DocumentServiceOutcome<{
       document: SanitizedDocumentSummary;
@@ -418,8 +422,10 @@ export class DocumentService {
       extractionJobStatus: 'reserved' | 'duplicate' | 'schema_pending' | 'not_queued';
     }>
   > {
-    const intent = getUploadIntent(params.intentId);
-    if (!intent || intent.documentId !== params.documentId) {
+    const intent = getUploadIntent(params.intentId) ?? readUploadTicket(
+      params.ticket ?? '', process.env.DOCUMENT_JOB_SIGNING_SECRET?.trim() ?? '', params.userId,
+    );
+    if (!intent || intent.intentId !== params.intentId || intent.documentId !== params.documentId) {
       return { ok: false, httpStatus: 404, code: 'INTENT_NOT_FOUND', message: 'Upload intent not found or mismatched.' };
     }
     if (intent.ownerUserId !== params.userId) {
@@ -452,6 +458,11 @@ export class DocumentService {
     const gateErr = this.checkSecurityReadiness({ emailVerified: params.emailVerified, phoneVerified: params.phoneVerified });
     if (gateErr) return gateErr;
 
+    const ownership = await this.repo.verifyApplicationOwnership({
+      userId: params.userId, applicationId: intent.applicationId,
+    });
+    if (ownership.status !== 'ok' || !ownership.data || !APPLICANT_EDITABLE_STATUSES.includes(ownership.data.status))
+      return {ok:false, httpStatus:403, code:'APPLICATION_LOCKED', message:'This application is unavailable for uploads.'};
     const downloaded = await this.repo.downloadObjectBytes({
       bucket: intent.storageBucket,
       storagePath: intent.storagePath,
@@ -500,6 +511,12 @@ export class DocumentService {
       });
       if (existingDocsRes.status !== 'ok' || !existingDocsRes.data)
         return { ok: false, httpStatus: 503, code: 'REGISTRY_UNAVAILABLE', message: 'Cannot check existing documents.' };
+      const persisted = existingDocsRes.data.find(row => row.id === intent.documentId);
+      if (persisted) return {
+        ok: true, httpStatus: 200, code: 'ALREADY_COMPLETED', message: 'File already saved.',
+        data: {document: sanitizeDocumentForResponse(persisted), duplicateDetected: false,
+          matchingDocumentId: null, extractionJobStatus: 'not_queued'},
+      };
       if (!validReplacement(existingDocsRes.data, intent.requestedDocumentType, intent.replacesDocumentId))
         return replacementRequired;
       const prior = existingDocsRes.data.find(row => row.id === intent.replacesDocumentId);
@@ -524,6 +541,12 @@ export class DocumentService {
         }
       }
 
+      // The applicant has already selected a bank proof type. All three variants share one database slot.
+      const bank = inspection.classification;
+      if (intent.requestedDocumentType === 'bank_proof' && bank.provider === 'local_deterministic' &&
+          bank.mappedDbDocumentType === 'bank_proof' && bank.candidateDocumentType.startsWith('bank_')) {
+        bank.requiresUserConfirmation = false;
+      }
       const lifecycleState = resolveLifecycleAfterInspection({
         qualityStatus: inspection.quality.overallStatus,
         requiresReplacement: inspection.quality.requiresReplacement,
@@ -742,6 +765,7 @@ export class DocumentService {
     userId: string;
     documentId: string;
     confirmedDocumentType: string;
+    applicationId?: string;
   }): Promise<DocumentServiceOutcome<{ document: SanitizedDocumentSummary }>> {
     const dbType = mapLogicalTypeToDbType(params.confirmedDocumentType);
     if (!dbType) {
@@ -754,9 +778,17 @@ export class DocumentService {
     }
 
     const owned = await this.getOwnedDocument({ userId: params.userId, documentId: params.documentId });
-    if (!owned.ok || !owned.data) return owned as DocumentServiceOutcome<never>;
-
-    const doc = owned.data;
+    let doc = owned.data;
+    if (!doc && params.applicationId) {
+      const records = await this.repo.listApplicationDocuments({
+        applicationId: params.applicationId, ownerUserId: params.userId,
+      });
+      doc = records.data?.find(row => row.id === params.documentId && row.lifecycleState === 'needs_confirmation');
+    }
+    if (!doc) return {ok:false, httpStatus:404, code:'NOT_FOUND', message:'Document unavailable.'};
+    const ownership = await this.repo.verifyApplicationOwnership({userId: params.userId, applicationId: doc.applicationId});
+    if (!ownership.data || !APPLICANT_EDITABLE_STATUSES.includes(ownership.data.status))
+      return {ok:false, httpStatus:403, code:'APPLICATION_LOCKED', message:'Application locked.'};
     const nowIso = new Date().toISOString();
     if (!doc.isActive) return replacementRequired;
     if (doc.documentType !== dbType) {
@@ -784,8 +816,8 @@ export class DocumentService {
     doc.extractionEligible = doc.lifecycleState === 'ready_for_extraction';
     doc.updatedAt = nowIso;
 
-    saveDocumentSidecar(doc);
-    await this.repo.upsertSenfinDocumentRow(doc);
+    const saved = await this.repo.upsertSenfinDocumentRow(doc);
+    if (saved.status !== "ok") return {ok:false, httpStatus:503, code:"SAVE_FAILED", message:"Unable to save the document."};
     await this.repo.recordSanitizedAuditEvent({
       applicationId: doc.applicationId,
       actorId: params.userId,

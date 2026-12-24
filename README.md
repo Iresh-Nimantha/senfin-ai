@@ -70,3 +70,22 @@ npm run test       # Run automated unit & contract tests (tsx --test tests/*.tes
 - [Performance Test Results](docs/performance-test-results.md)
 - [Accessibility Audit](docs/accessibility-audit.md)
 - [Phase 18 Verification Report](docs/phase-18-verification.md)
+## Deploying the customer app on Vercel
+
+Import this repository as a Vite project with Node.js 22. The checked-in Vercel configuration builds the frontend and OCR assets in `dist` and forwards API and OAuth callback traffic to the Node function. Set these variables in Vercel for the intended environment before building.
+
+| Variable | Value |
+| --- | --- |
+| APP_URL | Exact HTTPS customer origin with no trailing slash |
+| VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY | Shared Supabase project URL and publishable key |
+| GROQ_API_KEY | Server-side Groq key |
+| GROQ_MODEL, GROQ_EXTRACTION_MODEL | openai/gpt-oss-120b |
+| ENABLE_LIVE_ONBOARDING, ENABLE_DOCUMENT_UPLOADS, DOCUMENT_EXTERNAL_AI_ENABLED | true for the live customer workflow |
+| DOCUMENT_JOB_SIGNING_SECRET | A random server secret of at least 32 bytes shared by all instances |
+| EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_API_KEY | gemini, gemini-embedding-001 and a Google AI Studio key for semantic search |
+
+Use the same Supabase project as the review dashboard. Register the exact customer origin followed by `/auth/callback` under Supabase Auth redirect URLs. Use separate staging credentials for preview deployments. Keep keys and signing secrets in server variables. The only browser variables are the two VITE_SUPABASE settings. Redeploy after changing them.
+
+The customer app scans the complete document set locally and sends extracted text to Groq automatically when enabled. Bank extraction uses the first page and stops at recognized transaction headings. Managers can publish PDF, Markdown and text guidance in the dashboard under Governance → Knowledge. The shared Supabase index uses published versions for signed-in customers. Without a Gemini key, published documents use keyword search. Republish the same title and language after configuring the key to generate embeddings.
+
+After deployment, check `/api/health`, `/api/intake/analysis` and `/ocr/worker.min.js`. Verify a staging login, batch upload, review and message reply. See [Vercel configuration](https://vercel.com/docs/project-configuration/vercel-json) and [Google embeddings](https://ai.google.dev/gemini-api/docs/embeddings).

@@ -57,7 +57,7 @@ const { chromium } = require('playwright');
       if (url.pathname === '/api/intake/analysis') {
         if (req.method() === 'GET') return route.fulfill({json:{enabled:true}});
         const data = req.postDataJSON();
-        if (data.owner !== owner || !data.consent || data.pages.length !== 1) throw Error('Bad analysis request');
+        if (data.owner !== owner || data.pages.length !== 1) throw Error('Bad analysis request');
         aiCalls++;
         return route.fulfill({json:{suggestions:{}}});
       }
@@ -110,12 +110,32 @@ const { chromium } = require('playwright');
     const addCard = async (side, lines) => page.locator('input[aria-label="NIC (' + side + ')"]').setInputFiles({
       name: side + '.pdf', mimeType:'application/pdf', buffer:buildMinimalSyntheticPdf([{lines}]),
     });
-    await addCard('front', ['Full name: Test Applicant','NIC: 200231000001','DOB: 05/11/2002']);
+    if (process.env.SENFIN_TEST_OCR === '1') {
+      const photo = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1200;
+        canvas.height = 650;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0,0,1200,650);
+        ctx.fillStyle = 'black';
+        ctx.font = '42px Arial';
+        ['Full name: Test Applicant','NIC: 200231000001','DOB: 05/11/2002'].forEach((line,i)=>ctx.fillText(line,60,130+i*90));
+        return canvas.toDataURL().split(',')[1];
+      });
+      await page.locator('input[aria-label="NIC (front)"]').setInputFiles({
+        name:'front.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64'),
+      });
+  
+    } else {
+      await addCard('front', ['Full name: Test Applicant','NIC: 200231000001','DOB: 05/11/2002']);
+    }
     await page.getByText('Documents ready · 2 of 3').waitFor();
     await page.waitForTimeout(1100);
     if (state.payload.dividend_bank_account || state.payload.nic_number) throw Error('Premature scan');
     await addCard('back', ['Address: 12 Test Road, Kandy']);
-    await page.getByRole('dialog').waitFor({state:'hidden',timeout:30000});
+    await page.getByRole('dialog').waitFor({state:'hidden',timeout:90000});
+    if (state.payload.nic_number?.value !== '200231000001') throw Error('NIC missing');
     await page.getByText('Suggested from occupation').waitFor();
     const designation = page.getByText('Suggested from occupation').locator('../..');
     await designation.getByRole('button',{name:'Confirm',exact:true}).click();
@@ -127,11 +147,11 @@ const { chromium } = require('playwright');
     await button('Continue your application').click();
     await button('Add documents').last().click();
     await button('Replace Bank statement').waitFor();
-    if (aiCalls) throw Error('Groq called without consent');
-    await page.getByRole('checkbox', {name:/Also send extracted text/}).check();
+    if (aiCalls !== 3) throw Error('Expected automatic analysis for each document');
+    if (await page.getByRole('checkbox', {name:/Also send extracted text/}).count()) throw Error('Unexpected Groq checkbox');
     await upload('replacement.pdf');
-    await page.getByRole('dialog').waitFor({state:'hidden',timeout:30000});
-    if (aiCalls !== 1) throw Error('Expected exactly one analysis request');
+    await page.getByRole('dialog').waitFor({state:'hidden',timeout:90000});
+    if (aiCalls !== 4) throw Error('Expected exactly one analysis request');
     if (state.payload.date_of_birth.value !== '2002-11-05') throw Error('Lost correction');
     console.log('Verified occupation, date, batch scan, optional confirmation, reload and replacement');
   } catch (error) {

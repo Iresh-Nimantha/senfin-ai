@@ -197,7 +197,7 @@ export async function buildApplicantContext(
     const [docsRes, jobsRes, confirmRes, adviserRes] = await Promise.all([
       client
         .from('senfin_documents')
-        .select('document_type')
+        .select('document_type').neq('status','rejected')
         .eq('application_id', activeApplication.id),
       client
         .from('extraction_jobs')
@@ -207,11 +207,11 @@ export async function buildApplicantContext(
         .limit(1),
       client
         .from('category_confirmations')
-        .select('category_key, confirmed')
+        .select('category, confirmed_at')
         .eq('application_id', activeApplication.id),
       client
         .from('broker_application_assignments')
-        .select('id')
+        .select('application_id')
         .eq('application_id', activeApplication.id)
         .limit(1),
     ]);
@@ -238,8 +238,8 @@ export async function buildApplicantContext(
 
     if (Array.isArray(confirmRes.data)) {
       confirmedFieldCategories = confirmRes.data
-        .filter((r) => (r as { confirmed?: boolean }).confirmed === true)
-        .map((r) => (r as { category_key?: string }).category_key)
+        .filter((r) => Boolean((r as { confirmed_at?: string }).confirmed_at))
+        .map((r) => (r as { category?: string }).category)
         .filter((v): v is string => typeof v === 'string' && v.length > 0);
     }
 

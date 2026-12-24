@@ -138,7 +138,7 @@ export function computeSha256(buffer: Buffer): string {
 
 /**
  * Deterministic PII-free server storage path convention compatible with Supabase RLS prefix checks.
- * Format: applicants/{userId}/applications/{applicationId}/{documentId}/original.{ext}
+ * Format: {userId}/applications/{applicationId}/{documentId}/original.{ext}
  */
 export function buildServerStoragePath(params: {
   userId: string;
@@ -150,7 +150,7 @@ export function buildServerStoragePath(params: {
   if (!uuidRe.test(params.userId) || !uuidRe.test(params.applicationId) || !uuidRe.test(params.documentId)) {
     throw new Error('Storage path segments must be valid UUIDs.');
   }
-  return `applicants/${params.userId}/applications/${params.applicationId}/${params.documentId}/original.${params.extension}`;
+  return `${params.userId}/applications/${params.applicationId}/${params.documentId}/original.${params.extension}`;
 }
 
 export function buildDerivedStoragePath(params: {
@@ -161,7 +161,7 @@ export function buildDerivedStoragePath(params: {
   extension: 'jpg' | 'png' | 'webp';
 }): string {
   const safeBase = params.derivativeName.replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'derived';
-  return `applicants/${params.userId}/applications/${params.applicationId}/${params.documentId}/processed/${safeBase}.${params.extension}`;
+  return `${params.userId}/applications/${params.applicationId}/${params.documentId}/processed/${safeBase}.${params.extension}`;
 }
 
 /**

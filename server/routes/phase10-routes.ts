@@ -69,7 +69,7 @@ export function registerPhase10Routes(app: Express): void {
       securityAuditVerified: false,
       groqVisionApproved: config.groqVisionApproved,
       extractionPipelineEnabled: false,
-      note: 'Direct Supabase RLS/storage audit is not connected in this runtime. Unverified real uploads stay fail-closed.',
+      note: 'Private uploads require a verified account, application ownership and Storage access.',
     });
   });
 
@@ -148,6 +148,7 @@ export function registerPhase10Routes(app: Express): void {
         phoneVerified,
         emailVerified: caller.emailVerified,
         intentId: parsed.data.intentId,
+        ticket: parsed.data.ticket,
         documentId: parsed.data.documentId,
       });
       res.status(outcome.httpStatus).json({
@@ -326,6 +327,7 @@ export function registerPhase10Routes(app: Express): void {
         userId: caller.user.id,
         documentId: idCheck.data,
         confirmedDocumentType: parsed.data.confirmedDocumentType,
+        applicationId: parsed.data.applicationId,
       });
       res.status(outcome.httpStatus).json({
         code: outcome.code,

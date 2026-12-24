@@ -197,11 +197,10 @@ export function DocumentCollectionDialog({
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [bankRegistryPending, setBankRegistryPending] = useState(true);
   const intake = useIntake();
-  const batch = scanReadiness(intake.draft, queue, uploaded);
-  const [allowGroq, setAllowGroq] = useState(false);
+  const batch = scanReadiness(intake.draft, queue, uploaded, uploadsEnabled && !!applicationId);
   const [groqAvailable, setGroqAvailable] = useState(false);
   useEffect(() => {
-    if (!open) { setAllowGroq(false); return; }
+    if (!open) return;
     fetch('/api/intake/analysis', {cache:'no-store'}).then(r => r.json())
       .then(data => setGroqAvailable(data.enabled === true)).catch(() => setGroqAvailable(false));
   }, [open]);
@@ -286,7 +285,7 @@ export function DocumentCollectionDialog({
         const found = new Set<string>();
         const replacement: Draft = {};
         const pages = new Map<number, string>();
-        const checkWithGroq = allowGroq && groqAvailable &&
+        const checkWithGroq = groqAvailable &&
           !['passport_bio','company_registration'].includes(item.documentType);
         let analysisNote = 'Local scan · ';
         const report = (message: string, complete = false) =>
@@ -337,7 +336,7 @@ export function DocumentCollectionDialog({
             try {
               const response = await fetch('/api/intake/analysis', {
                 method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ owner: intake.owner, type: item.documentType, consent: true,
+                body: JSON.stringify({ owner: intake.owner, type: item.documentType,
                   pages: Array.from(pages, ([pageNumber, text]) => ({ pageNumber, text })) }),
               });
               if (!response.ok) throw Error();
@@ -591,7 +590,7 @@ export function DocumentCollectionDialog({
       });
       const intentData = (await intentResp.json()) as {
         error?: string;
-        intent?: { intentId: string; documentId: string; signedUploadUrl?: string | null };
+        intent?: { intentId: string; documentId: string; signedUploadUrl?: string | null; ticket?: string };
       };
       if (!intentResp.ok || !intentData.intent?.signedUploadUrl) {
         setQueue((prev) =>
@@ -599,7 +598,7 @@ export function DocumentCollectionDialog({
             q.id === item.id
               ? {
                   ...q,
-                  state: intentResp.status === 503 ? 'blocked_gate' : 'failed',
+                  state: 'failed',
                   uploadProgress: null,
                   message: intentData.error || 'Private storage upload link unavailable.',
                 }
@@ -609,7 +608,7 @@ export function DocumentCollectionDialog({
         return;
       }
 
-      const { intentId, documentId, signedUploadUrl } = intentData.intent;
+      const { intentId, documentId, signedUploadUrl, ticket } = intentData.intent;
 
       // Upload using XHR so progress reflects real transferred bytes
       await new Promise<void>((resolve, reject) => {
@@ -659,7 +658,7 @@ export function DocumentCollectionDialog({
       const completeResp = await fetch('/api/documents/complete-upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intentId, documentId }),
+        body: JSON.stringify({ intentId, documentId, ticket }),
       });
       const completeData = (await completeResp.json()) as {
         error?: string;
@@ -736,13 +735,19 @@ export function DocumentCollectionDialog({
     const pending = queue.filter(row => row.preliminary?.ok && !started.current.has(row.id) &&
       !reports[row.id]?.complete && !['selfie','broker_requested'].includes(row.documentType) &&
       (row.state === 'ready_for_extraction' || row.state === 'blocked_gate'));
-    if (!pending.length) return;
+    if (!pending.length) {
+      if (queue.some(row => row.documentType === 'selfie' && row.state === 'ready_for_extraction' && !started.current.has(row.id))) {
+        queue.forEach(row => started.current.add(row.id));
+        finish('Documents uploaded.');
+      }
+      return;
+    }
     const timer = setTimeout(() => {
       pending.forEach(row => started.current.add(row.id));
       void analyze(pending);
     }, 700);
     return () => clearTimeout(timer);
-  }, [batch.ready, cameraOpen, queue, open, intake.status, reviewPending, reports, progress, allowGroq, groqAvailable]);
+  }, [batch.ready, cameraOpen, queue, open, intake.status, reviewPending, reports, progress, groqAvailable]);
 
   // Bounded concurrency (2 simultaneous uploads)
   const handleUploadAll = async () => {
@@ -764,8 +769,9 @@ export function DocumentCollectionDialog({
     const resp = await fetch(`/api/documents/${item.documentId}/confirm-classification`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmedDocumentType: confirmedType, confirm: true }),
+      body: JSON.stringify({ confirmedDocumentType: confirmedType, confirm: true, applicationId }),
     });
+    if (!resp.ok) setDropError('Unable to confirm the document type. Try again.');
     if (resp.ok) {
       setUploaded(prev => prev.map(row => row.id === item.documentId ? {...row, documentType: confirmedType} : row));
       setQueue((prev) =>
@@ -795,7 +801,19 @@ export function DocumentCollectionDialog({
     });
   };
 
-  const waitingCount = queue.filter((q) => q.state === 'waiting').length;
+  const waitingCount = queue.filter(q => q.state === 'waiting').length;
+  const uploadReady = canUploadLive && waitingCount > 0 && !queue.some(row =>
+    ['validating','uploading','finalizing'].includes(row.state));
+  const uploading = useRef(false);
+  useEffect(() => {
+    if (!open || !uploadReady || uploading.current || cameraOpen || !intake.ready) return;
+    const timer = setTimeout(async () => {
+      uploading.current = true;
+      try { await handleUploadAll(); }
+      finally { uploading.current = false; }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [queue, open, uploadReady, cameraOpen, intake.ready]);
 
   const Title = inline ? 'h3' : DialogTitle;
   const Description = inline ? 'p' : DialogDescription;
@@ -808,7 +826,7 @@ export function DocumentCollectionDialog({
         </Title>
         <Description>
           {canUploadLive
-            ? 'Review your files before uploading them privately.'
+            ? 'Files upload automatically. Scanning starts once the full set is ready.'
             : 'Select one file per document. We’ll scan them together when the set is complete.'}
         </Description>
       </DialogHeader>
@@ -873,10 +891,7 @@ export function DocumentCollectionDialog({
             <p className="text-xs">A bank statement or passbook counts as bank proof. Scanning waits for every selected file.</p>
           </div>
           {groqAvailable && intake.ready && (
-            <label className="flex gap-2 rounded-xl border p-3 text-sm">
-              <input type="checkbox" checked={allowGroq} onChange={e => setAllowGroq(e.target.checked)} />
-              Also send extracted text to Groq for this scan. It may contain identity, address and bank details.
-            </label>
+            <p className="text-xs text-muted-foreground">Groq automatically checks extracted text, including identity, address and bank details. Your files are scanned on this device.</p>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {(
@@ -956,11 +971,7 @@ export function DocumentCollectionDialog({
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-foreground">Selected files ({queue.length})</p>
-                {waitingCount > 0 && canUploadLive && (
-                  <Button variant="outline" size="sm" onClick={() => void handleUploadAll()}>
-                    Upload {waitingCount} file{waitingCount > 1 ? 's' : ''}
-                  </Button>
-                )}
+                {waitingCount > 0 && canUploadLive && <span className="text-xs">Preparing uploads…</span>}
               </div>
 
               {authenticated && intake.ready && (
@@ -1056,7 +1067,7 @@ export function DocumentCollectionDialog({
                                 : item.state === 'ready_for_extraction'
                                   ? 'Uploaded'
                                   : item.state === 'failed' && item.preliminary?.ok
-                                    ? 'Upload failed. Try again.'
+                                    ? item.message || 'Upload failed. Try again.'
                                     : item.state==='needs_replacement'?'Please replace this document.':item.state==='needs_confirmation'?'Confirm the document type.':item.message}
                           </span>
                         </p>
@@ -1150,6 +1161,8 @@ export function DocumentCollectionDialog({
                             [
                               'bank_proof',
                               'address_proof',
+                              'selfie',
+                              'broker_requested',
                               'nic_front',
                               'nic_back',
                             ] as ClientDocumentType[]

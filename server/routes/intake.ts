@@ -42,7 +42,7 @@ const request = z
   .strict();
 const scanRequest = z.object({
   owner: z.string().uuid(),
-  consent: z.literal(true),
+  consent: z.literal(true).optional(),
   type: z.enum(['nic_front','nic_back','bank_statement','bank_passbook','bank_proof','tin_evidence','address_proof']),
   pages: z.array(z.object({pageNumber: z.number().int().min(1).max(10), text: z.string().min(1).max(4000)}).strict()).min(1).max(10),
 }).strict();

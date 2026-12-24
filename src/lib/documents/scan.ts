@@ -27,6 +27,7 @@ export interface Candidate {
 export type Draft = Record<string, Candidate>;
 const keys: Record<string, string> = {
   accountHolderName: 'account_holder_name',
+  bankMailingAddress: 'bank_mailing_address',
   bankName: 'bank_name',
   branchName: 'bank_branch',
   accountHolderOrResidentName: 'address_holder',
@@ -115,6 +116,7 @@ export function groundedSuggestions(type: string, pages: TextPage[], fields: {
     if (!field.value || field.unreadable || field.uncertaintyReasons?.length || !field.supportingText) continue;
     const page = pages.find(p => p.pageNumber === field.sourcePage);
     const excerpt = normalize(field.supportingText);
+    if (field.fieldKey === 'bankMailingAddress' && /\b(?:branch|bank|office) address\b/i.test(excerpt)) continue;
     if (!page || !normalize(page.text).includes(excerpt) || !excerpt.includes(normalize(field.value))) continue;
     if (['accountNumber','nicNumber','tinNumber','dateOfBirth','documentDate','issueDate','expiryDate'].includes(field.fieldKey)) {
       const raw = normalize(field.value);
@@ -141,7 +143,7 @@ export async function scanFile(
   collectText?: (page: TextPage) => void,
 ) {
   function remember(text: string, pageNumber: number) {
-    if (!collectText) return;
+    if (!collectText || (type.startsWith('bank_') && pageNumber !== 1)) return;
     const visible = type.startsWith('bank_') ? bankHeader(text) : text;
     if (visible.trim()) collectText({pageNumber, text: visible.slice(0, 4000)});
   }
@@ -254,12 +256,17 @@ export async function scanFile(
         signal.throwIfAborted();
         progress('Reading PDF page ' + i + ' of ' + doc.numPages);
         const page = await doc.getPage(i);
+        if (i > 1 && type.startsWith('bank_')) break;
         const content = await page.getTextContent();
         const text = pdfRows(content.items);
         remember(text, i);
         const fields = extractPage(type, text, i);
         if (Object.keys(fields).length) receive(fields);
-        else {
+        const mixedPage = text.trim() && Object.keys(fields).length > 0 &&
+          ((type === 'nic_front' && (!fields.full_legal_name || !fields.nic_number)) ||
+           (type === 'nic_back' && !fields.residential_address_line1) ||
+           (type.startsWith('bank_') && !fields.dividend_bank_account));
+        if (!Object.keys(fields).length || mixedPage) {
           const base = page.getViewport({ scale: 1 });
           const viewport = page.getViewport({
             scale: Math.min(3, 2200 / Math.max(base.width, base.height)),

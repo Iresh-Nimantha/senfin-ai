@@ -141,7 +141,7 @@ test('Server storage path enforces UUID segments and contains zero PII', () => {
     documentId: DOC_1,
     extension: 'jpg',
   });
-  assert.equal(path, `applicants/${USER_A}/applications/${APP_A}/${DOC_1}/original.jpg`);
+  assert.equal(path, `${USER_A}/applications/${APP_A}/${DOC_1}/original.jpg`);
   assert.throws(() =>
     buildServerStoragePath({
       userId: '../admin',

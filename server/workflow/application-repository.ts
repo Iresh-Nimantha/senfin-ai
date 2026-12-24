@@ -66,7 +66,7 @@ export async function listOwnedApplications(
   }
   const { data, error } = await supabase
     .from('onboarding_applications')
-    .select('id, user_id, reference_code, status, stage, current_stage, created_at, updated_at')
+    .select('id, user_id, status, current_stage, created_at, updated_at')
     .eq('user_id', ownerUserId)
     .order('updated_at', { ascending: false })
     .limit(20);
@@ -105,7 +105,7 @@ export async function loadCurrentApplicationAggregate(
   if (explicitApplicationId) {
     const { data, error } = await supabase
       .from('onboarding_applications')
-      .select('id, user_id, reference_code, status, stage, current_stage, created_at, updated_at')
+      .select('id, user_id, status, current_stage, created_at, updated_at')
       .eq('id', explicitApplicationId)
       .maybeSingle();
 
@@ -124,7 +124,7 @@ export async function loadCurrentApplicationAggregate(
   } else {
     const { data, error } = await supabase
       .from('onboarding_applications')
-      .select('id, user_id, reference_code, status, stage, current_stage, created_at, updated_at')
+      .select('id, user_id, status, current_stage, created_at, updated_at')
       .eq('user_id', ownerUserId)
       .order('updated_at', { ascending: false })
       .limit(10);
@@ -150,25 +150,25 @@ export async function loadCurrentApplicationAggregate(
     await Promise.all([
       supabase
         .from('application_details')
-        .select('answers, revision, updated_at')
+        .select('answers, revision')
         .eq('application_id', appId)
         .maybeSingle(),
       supabase
         .from('senfin_documents')
-        .select('id, document_type, uploaded_at, document_revision')
+        .select('id, document_type, uploaded_at').neq('status','rejected')
         .eq('application_id', appId),
       supabase
         .from('extraction_jobs')
-        .select('document_id, status, last_error, created_at')
+        .select('document_id, status, created_at')
         .eq('application_id', appId)
         .order('created_at', { ascending: false }),
       supabase
         .from('senfin_extracted_fields')
-        .select('field_key, source, confidence, is_conflicting, confirmed, normalized_value, validation_status')
+        .select('field_key, confidence, confirmed_at, normalized_value, validation_status')
         .eq('application_id', appId),
       supabase
         .from('category_confirmations')
-        .select('category_key, confirmed, confirmed_at')
+        .select('category, confirmed_at')
         .eq('application_id', appId),
       supabase
         .from('compliance_answers')
@@ -180,12 +180,12 @@ export async function loadCurrentApplicationAggregate(
         .eq('application_id', appId),
       supabase
         .from('broker_application_assignments')
-        .select('id')
+        .select('application_id')
         .eq('application_id', appId)
         .limit(1),
       supabase
         .from('broker_decision_requests')
-        .select('id, request_type, status, created_at')
+        .select('id, decision, request_status, created_at')
         .eq('application_id', appId)
         .order('created_at', { ascending: false })
         .limit(10),
@@ -238,6 +238,7 @@ export async function loadCurrentApplicationAggregate(
           confidence?: number | null;
           is_conflicting?: boolean;
           confirmed?: boolean;
+          confirmed_at?: string;
           normalized_value?: string | null;
           validation_status?: string | null;
         }>
@@ -248,7 +249,7 @@ export async function loadCurrentApplicationAggregate(
           fieldKey: f.field_key,
           valueState: hasConflict
             ? 'conflicting'
-            : f.confirmed
+            : f.confirmed_at
               ? 'applicant_confirmed'
               : hasVal
                 ? 'extracted'
@@ -257,7 +258,7 @@ export async function loadCurrentApplicationAggregate(
           confidence: typeof f.confidence === 'number' ? f.confidence : null,
           hasConflict,
           candidateCount: hasConflict ? 2 : hasVal ? 1 : 0,
-          confirmed: Boolean(f.confirmed),
+          confirmed: Boolean(f.confirmed_at),
           hasValue: hasVal,
           // Never return raw sensitive field text inside workflow snapshot
           safeDisplayHint: null,
@@ -266,15 +267,15 @@ export async function loadCurrentApplicationAggregate(
     : [];
 
   const categoryConfirmations: WorkflowCategoryConfirmationSnapshot[] = Array.isArray(confirmRes.data)
-    ? (confirmRes.data as Array<{ category_key: string; confirmed?: boolean; confirmed_at?: string | null }>).map((c) => ({
-        categoryKey: c.category_key,
-        confirmed: Boolean(c.confirmed),
+    ? (confirmRes.data as Array<{ category: string; confirmed_at?: string | null }>).map((c) => ({
+        categoryKey: c.category,
+        confirmed: Boolean(c.confirmed_at),
         confirmedAt: c.confirmed_at ?? null,
         snapshotHash:
           answers._confirmationHashes &&
           typeof answers._confirmationHashes === 'object' &&
-          typeof (answers._confirmationHashes as Record<string, unknown>)[c.category_key] === 'string'
-            ? ((answers._confirmationHashes as Record<string, string>)[c.category_key])
+          typeof (answers._confirmationHashes as Record<string, unknown>)[c.category] === 'string'
+            ? ((answers._confirmationHashes as Record<string, string>)[c.category])
             : null,
       }))
     : [];
@@ -292,10 +293,10 @@ export async function loadCurrentApplicationAggregate(
     : [];
 
   const brokerCorrections: WorkflowCorrectionRequestSnapshot[] = Array.isArray(brokerReqRes.data)
-    ? (brokerReqRes.data as Array<{ id: string; request_type: string; status: string; created_at: string }>).map((b) => ({
+    ? (brokerReqRes.data as Array<{ id: string; decision: string; request_status: string; created_at: string }>).map((b) => ({
         id: b.id,
-        requestType: b.request_type,
-        status: b.status,
+        requestType: b.decision,
+        status: b.request_status,
         createdAt: b.created_at,
       }))
     : [];
@@ -376,9 +377,10 @@ export async function initializeApplicationIdempotent(params: {
       .insert({
         user_id: params.ownerUserId,
         status: 'draft',
-        stage: 'verify',
+        current_stage: 'verify',
+        broker_code: 'senfin',
       })
-      .select('id, user_id, reference_code, status, stage, current_stage, created_at, updated_at')
+      .select('id, user_id, status, current_stage, created_at, updated_at')
       .single();
 
     if (insertError || !inserted) {
@@ -389,17 +391,6 @@ export async function initializeApplicationIdempotent(params: {
     }
 
     const appSummary = mapDbAppRow(inserted as Record<string, unknown>, 0);
-
-    // Best-effort initial application_details row with revision = 0 (ignore if trigger already created one)
-    try {
-      await params.supabase!.from('application_details').insert({
-        application_id: appSummary.id,
-        answers: { _rulesVersion: WORKFLOW_RULES_VERSION },
-        revision: 0,
-      });
-    } catch {
-      // Trigger or existing row may already handle initial detail record
-    }
 
     if (scopedKey) {
       initIdempotencyCache.set(scopedKey, { application: appSummary, recordedAt: Date.now() });

@@ -4,6 +4,20 @@ import type { Draft } from '../documents/scan';
 
 const editable: Record<string, string> = {
   name: 'full_legal_name',
+  'job title': 'occupation',
+  role: 'occupation',
+  designation: 'designation',
+  'employer location': 'employer_location',
+  'source of funds': 'source_of_funds',
+  'bank account holder': 'account_holder_name',
+  'account holder': 'account_holder_name',
+  'bank mailing address': 'bank_mailing_address',
+  'bank account number': 'dividend_bank_account',
+  'account number': 'dividend_bank_account',
+  'bank account type': 'account_type',
+  'postal code': 'residential_postal_code',
+  city: 'residential_city',
+  nationality: 'nationality',
   'full name': 'full_legal_name',
   'legal name': 'full_legal_name',
   town: 'residential_city',
@@ -23,9 +37,18 @@ export interface DraftChange {
   label: string;
   before: Draft[string] | undefined;
   value: string;
+  remove?: boolean;
 }
 
 export function prepareDraftChange(text: string, draft: Draft): DraftChange | null {
+  const removal = /^(?:please )?(?:delete|remove|clear|forget) my ([a-z ]{3,32})[.!]?$/i.exec(text.trim());
+  if (removal) {
+    const name = removal[1].toLowerCase();
+    const key = /^(?:birthday|birth day|date of birth|dob)$/.test(name) ? 'date_of_birth' : editable[name];
+    const target = inspectDraft(draft).list.find(field => field.key === key);
+    if (target && draft[key]?.value) return {key, label: target.label, before: draft[key], value: '', remove:true};
+    return null;
+  }
   const dob = birthCorrection(text);
   if (dob && dob <= new Date().toISOString().slice(0, 10) && dob >= '1900-01-01') {
     return { key: 'date_of_birth', label: 'Date of birth', value: dob, before: draft.date_of_birth };
@@ -48,14 +71,16 @@ export function prepareDraftChange(text: string, draft: Draft): DraftChange | nu
       before: draft[key],
     };
   }
-  const match = /^(?:please )?(?:change|update|correct|edit) my ([a-z ]{3,32}?) to (.+)$/iu.exec(
+  const match = /^(?:please )?(?:change|update|correct|edit|set|add) my ([a-z ]{3,32}?) (?:to|as) (.+)$/iu.exec(
     text.trim(),
   );
   if (!match) return null;
   const name = match[1].toLowerCase();
   if (!Object.hasOwn(editable, name)) return null;
   const key = editable[name];
-  const value = match[2].trim().replace(/[.!]$/, '');
+  const input = match[2].trim().replace(/[.!]$/, '');
+  const value = key === 'dividend_bank_account' ? input.replace(/[\s-]/g,'') : input;
+  if (key === 'dividend_bank_account' && !/^\d{8,30}$/.test(value)) return null;
   if (
     !value ||
     value.length > 160 ||
@@ -76,6 +101,7 @@ export function prepareDraftChange(text: string, draft: Draft): DraftChange | nu
 export function applyDraftChange(draft: Draft, change: DraftChange): Draft | null {
   const current = draft[change.key];
   if (JSON.stringify(current) !== JSON.stringify(change.before)) return null;
+  if (change.remove) return mergeDraft(draft, {[change.key]: {...candidate(''), rejected:true}},true);
   const replacement = {
     ...candidate(change.value, 'Confirmed chat correction'),
     original: current?.original ?? change.value,

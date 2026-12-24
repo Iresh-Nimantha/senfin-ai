@@ -124,6 +124,7 @@ export const DOCUMENT_FIELD_SPECS: Readonly<
   bank_proof: [
     { fieldKey: 'bankName', registryFieldKey: 'dividend_bank_name', label: 'Bank name', dataType: 'string', critical: true, sensitive: false },
     { fieldKey: 'branchName', registryFieldKey: 'dividend_bank_branch', label: 'Branch name', dataType: 'string', critical: true, sensitive: false },
+    { fieldKey: 'bankMailingAddress', registryFieldKey: null, label: 'Customer mailing address only, never the bank branch address', dataType: 'address', critical: false, sensitive: true },
     { fieldKey: 'accountHolderName', registryFieldKey: 'full_legal_name', label: 'Account holder name', dataType: 'string', critical: true, sensitive: true },
     { fieldKey: 'accountNumber', registryFieldKey: 'dividend_bank_account', label: 'Account number', dataType: 'account_number', critical: true, sensitive: true },
     { fieldKey: 'accountType', registryFieldKey: null, label: 'Account type', dataType: 'string', critical: false, sensitive: false },

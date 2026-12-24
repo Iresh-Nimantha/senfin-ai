@@ -29,13 +29,14 @@ export function validReplacement(records: DocumentSlotRecord[], type: string, re
 
 type ScanItem = {documentType: string; state: string; preliminary: {ok: boolean} | null};
 
-export function scanReadiness(draft: Draft, queue: ScanItem[], uploaded: DocumentSlotRecord[]) {
+export function scanReadiness(draft: Draft, queue: ScanItem[], uploaded: DocumentSlotRecord[], live = false) {
   const category = draft.applicant_category?.value;
   const foreign = category === 'foreign_individual' || (!category && draft.residency?.value === 'Non-resident');
   const required = foreign ? ['passport_bio', 'address_proof']
     : category === 'local_company' ? ['company_registration']
     : category === 'margin_account' ? [] : ['nic_front', 'nic_back'];
   required.push('bank_proof');
+  if (live && !foreign && category !== 'local_company' && category !== 'margin_account') required.push('selfie');
   if (!foreign && draft.matches_nic_address?.value === 'No') required.push('address_proof');
   if (draft.tin_available?.value === 'Yes') required.push('tin_evidence');
 
@@ -45,6 +46,7 @@ export function scanReadiness(draft: Draft, queue: ScanItem[], uploaded: Documen
     const selected = queue.find(row => documentSlot(row.documentType) === slot);
     if (selected) return !readyFile(selected);
     if (activeDocument(uploaded, slot)) return false;
+    if (live) return true;
     return !Object.values(draft).some(field => field.page && field.value && !field.rejected &&
       !field.supersededEvidence && documentSlot(field.source.split(' · ')[0]) === slot);
   });

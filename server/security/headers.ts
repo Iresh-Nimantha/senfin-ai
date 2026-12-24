@@ -20,6 +20,7 @@ export function buildSecurityHeaders(nodeEnv = process.env.NODE_ENV || 'developm
       "object-src 'none'",
       `frame-ancestors ${frameAncestors}`,
       "script-src 'self' 'wasm-unsafe-eval'",
+      "worker-src 'self' blob:",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com https://*.supabase.co",
       "font-src 'self' data: https://fonts.gstatic.com",

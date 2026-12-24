@@ -1,6 +1,6 @@
 import { config } from 'dotenv';
 
-config({ path: ['.env.local', '.env'], quiet: true });
+if (process.env.VERCEL !== '1') config({ path: ['.env.local', '.env'], quiet: true });
 
 export interface ServerConfig {
   port: number;
@@ -39,10 +39,11 @@ function normalizeOrigin(rawUrl: string): string {
  */
 export function getServerConfig(): ServerConfig {
   const port = Number(process.env.PORT) || 3000;
-  const nodeEnv = process.env.NODE_ENV || 'development';
+  const nodeEnv = process.env.VERCEL === '1' ? 'production' : process.env.NODE_ENV || 'development';
   const envAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   const envPublicAppUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
-  const rawAppUrl = envAppUrl || envPublicAppUrl || `http://localhost:${port}`;
+  const vercelHost = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_URL;
+  const rawAppUrl = envAppUrl || envPublicAppUrl || (vercelHost ? 'https://' + vercelHost : '') || `http://localhost:${port}`;
 
   const appOrigin = normalizeOrigin(rawAppUrl);
   const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
@@ -157,9 +158,9 @@ export function validateStartup(settings: ServerConfig): void {
   }
   if (settings.groqVisionApproved && !env.GROQ_VISION_MODEL?.trim()) errors.push('GROQ_VISION_MODEL');
   if (settings.documentUploadsEnabled && !env.DOCUMENT_JOB_SIGNING_SECRET?.trim()) errors.push('DOCUMENT_JOB_SIGNING_SECRET');
-  if (env.EMBEDDING_PROVIDER || env.EMBEDDING_API_KEY) {
+  if (env.EMBEDDING_API_KEY) {
     if (!['google', 'gemini'].includes(env.EMBEDDING_PROVIDER || '')) errors.push('EMBEDDING_PROVIDER');
-    if (!env.EMBEDDING_API_KEY?.trim()) errors.push('EMBEDDING_API_KEY');
+    if (env.EMBEDDING_MODEL && env.EMBEDDING_MODEL.replace(/^models\//, '') !== 'gemini-embedding-001') errors.push('EMBEDDING_MODEL');
   }
   if (!!env.UPSTASH_REDIS_REST_URL !== !!env.UPSTASH_REDIS_REST_TOKEN)
     errors.push('UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN');

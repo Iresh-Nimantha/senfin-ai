@@ -320,6 +320,7 @@ export interface UploadIntentRecord {
   status: 'issued' | 'completed' | 'expired' | 'cancelled';
   signedUploadUrl?: string | null;
   uploadToken?: string | null;
+  ticket?: string;
   createdAt: string;
 }
 

@@ -1,3 +1,4 @@
+import { generateKnowledgeEmbedding } from './embeddings';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { redactPotentialPii } from '../../src/lib/security/sanitize';
@@ -15,8 +16,10 @@ const publishedMatch = z.object({
 
 export async function searchPublishedKnowledge(client: SupabaseClient, query: string) {
   try {
+    const queryText = redactPotentialPii(query);
+    const embedding = await generateKnowledgeEmbedding(queryText, {signal:AbortSignal.timeout(2000)});
     const data = await createTypedRpcClient(client).matchPublishedKnowledge({
-      queryText: redactPotentialPii(query),
+      queryText, queryEmbedding: embedding.vector,
       language: null,
       limit: 3,
       signal: AbortSignal.timeout(2200),

@@ -1,6 +1,7 @@
 import {registerApplicationFill} from './server/routes/application-fill';
 import { registerPrivacy } from './server/routes/privacy';
 import {privateChatValue} from './src/lib/onboarding/private-chat';
+import { registerCustomerReview } from './server/routes/customer-review';
 import { registerIntake } from './server/routes/intake';
 import crypto from 'node:crypto';
 import { createServer } from 'node:http';
@@ -10,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AUTHORITATIVE_TABLES } from './src/lib/supabase/types';
 import { chatRequestSchema } from './src/lib/validation/schemas';
-import { createServer as createViteServer } from 'vite';
+
 import { probeGroqModels } from './server/agent/model-provider';
 import { getSanitizedAgentEvents } from './server/agent/observability';
 import { runSenfinAgentTurn } from './server/agent/orchestrator';
@@ -66,7 +67,7 @@ import { WORKFLOW_RULES_VERSION } from './server/workflow/types';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-async function startServer(): Promise<void> {
+async function startServer() {
   const config = getServerConfig();
   validateStartup(config);
   const app = express();
@@ -191,6 +192,7 @@ async function startServer(): Promise<void> {
 
   // Register Phase 04 Auth/Profile/Guest, Phase 05 Phone Verification, Phase 07 Memory, Phase 09 Workflow, and Phase 10 Document routes
   registerIntake(app);
+  registerCustomerReview(app);
   registerPrivacy(app);
   registerApplicationFill(app);
   registerPhase04Routes(app);
@@ -436,8 +438,12 @@ async function startServer(): Promise<void> {
     });
   });
 
+  if (process.env.VERCEL === '1') return app;
+
   // Mount Vite middleware in development, static dist in production.
   if (config.nodeEnv !== 'production') {
+    const devServer = 'vite';
+    const { createServer: createViteServer } = await import(devServer);
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -466,9 +472,15 @@ async function startServer(): Promise<void> {
       console.warn(`[config] Notice: ${config.configIssues.join(' ')}`);
     }
   });
+  return app;
 }
 
-startServer().catch((err) => {
+const server = startServer();
+export default async function handler(req: Request, res: Response) {
+  const app = await server;
+  app(req, res);
+}
+if (process.env.VERCEL !== '1') server.catch((err) => {
   console.error('Failed to start server:', err);
   process.exit(1);
 });

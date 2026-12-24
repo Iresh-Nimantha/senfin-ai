@@ -3,6 +3,7 @@ import { privacyIntent } from './lib/privacy';
 import { prepareDraftChange } from './lib/onboarding/draft-edits';
 import { reviewIntent, savedDetailsSection } from './lib/onboarding/conversation';
 import {privateChatValue} from './lib/onboarding/private-chat';
+import { CustomerInbox, useCustomerInbox } from './components/CustomerInbox';
 import { IntakeProvider,useIntake } from './contexts/Intake';
 import { IntakePanel } from './components/IntakePanel';
 import { understand } from './lib/onboarding/intake';
@@ -40,11 +41,6 @@ const ReadinessDialog = lazy(() =>
 const FinalReviewDialog = lazy(() =>
   import('@/src/components/submission/FinalReviewDialog').then((m) => ({
     default: m.FinalReviewDialog,
-  })),
-);
-const BrokerMessagesDialog = lazy(() =>
-  import('@/src/components/communication/BrokerMessagesDialog').then((m) => ({
-    default: m.BrokerMessagesDialog,
   })),
 );
 const CorrectionsDialog = lazy(() =>
@@ -209,6 +205,23 @@ function SenfinAssistantWorkspace() {
 
   const auth = useAuth();
   const intake=useIntake();
+  const applicationId = workflowBarData?.applicationId ?? null;
+  const inbox = useCustomerInbox(applicationId, messagesDialogOpen);
+  async function startApplication() {
+    const response = await fetch('/api/applications', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmInitialization: true, idempotencyKey: crypto.randomUUID(), preferredLanguage: language }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.application?.id || !result.workflow?.progress)
+      throw new Error(result.error || 'Unable to open the broker application.');
+    setWorkflowBarData({
+      applicationId: result.application.id, rulesVersion: result.workflow.rulesVersion,
+      percentage: result.workflow.progress.percentage, stages: result.workflow.progress.stages,
+    });
+    setOnboardingState(prev => activateOnboardingState(prev));
+    void auth.refreshAuthState();
+  }
   useEffect(()=>{
     if (!intake.epoch) return;
     abortControllerRef.current?.abort();
@@ -516,6 +529,27 @@ function SenfinAssistantWorkspace() {
         return;
       }
 
+      if (auth.authenticated && /\b(?:submit|send) (?:my |the )?(?:cds )?application\b/i.test(prompt)) {
+        intake.offer({});
+        intake.offerChange(null);
+        intake.show('Application');
+        setComposerValue('');
+        return;
+      }
+      if (auth.authenticated && /^(?:show |open |check )?(?:my )?(?:broker |staff |senfin )?(?:messages|notifications|inbox)[.?!]?$/i.test(prompt)) {
+        setMessagesDialogOpen(true);
+        setComposerValue('');
+        return;
+      }
+      if (auth.authenticated && intake.ready && /^(?:please )?(?:delete|clear|remove|forget) my /i.test(prompt)) {
+        const removal = prepareDraftChange(prompt, intake.draft);
+        if (removal?.remove) {
+          intake.offer({});
+          intake.offerChange(removal);
+          setComposerValue('');
+          return;
+        }
+      }
       const scope = privacyIntent(prompt);
       if (scope || /^confirm delete my/i.test(prompt)) {
         setComposerValue('');
@@ -538,6 +572,14 @@ function SenfinAssistantWorkspace() {
         }
         if(intake.change && /^confirm[.!]?$/i.test(prompt)){
           if(intake.confirmChange()){intake.show('Review');setComposerValue('')}
+          return;
+        }
+        const lookup = /^(?:show|read|what is|what's|do you remember|tell me) (?:me )?my (?:current )?(?:occupation|role|job title|employer|designation|employment status|nationality|name|full name|legal name|city|town|source of funds|investment objective)[?!.]?$/i.test(prompt);
+        if (lookup) {
+          intake.offer({});
+          intake.offerChange(null);
+          intake.show(/occupation|employer|job title|designation|role|employment status/i.test(prompt) ? 'employment' : 'Review');
+          setComposerValue('');
           return;
         }
         const change = prepareDraftChange(prompt, intake.draft);
@@ -1150,20 +1192,20 @@ function SenfinAssistantWorkspace() {
           isRetryingSync={auth.isRetryingSync}
           onRetryProfileSync={() => void auth.retryProfileSync()}
           guest={auth.guest}
-          notifications={notifications}
+          notifications={applicationId ? inbox.notifications : notifications}
           notificationPreferences={notificationPreferences}
           onUpdateNotificationPreferences={(patch) =>
             setNotificationPreferences((prev) => ({ ...prev, ...patch }))
           }
-          onMarkAllNotificationsRead={() =>
+          onMarkAllNotificationsRead={() => applicationId ? inbox.notifications.filter(item => !item.read).forEach(item => void inbox.mark(item.id)) :
             setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
           }
-          onMarkNotificationRead={(id) =>
+          onMarkNotificationRead={(id) => applicationId ? void inbox.mark(id) :
             setNotifications((prev) =>
               prev.map((item) => (item.id === id ? { ...item, read: true } : item)),
             )
           }
-          onArchiveNotification={(id) =>
+          onArchiveNotification={(id) => applicationId ? void inbox.mark(id,true) :
             setNotifications((prev) =>
               prev.map((item) => (item.id === id ? { ...item, archived: true } : item)),
             )
@@ -1224,12 +1266,12 @@ function SenfinAssistantWorkspace() {
                     case 'document_status':
                     case 'document_requirements':
                     case 'extraction_status': return setAttachmentDialogOpen(true);
-                    case 'application_submission': return workflowBarData?.applicationId ? setFinalReviewOpen(true) : intake.show('Readiness');
+                    case 'application_submission': return intake.show('Application');
                     case 'application_review':
                     case 'application_status': return intake.show('Application');
                     case 'staff_messages':
                     case 'notifications': return setMessagesDialogOpen(true);
-                    case 'correction_requests': return setCorrectionsOpen(true);
+                    case 'correction_requests': return setMessagesDialogOpen(true);
                     case 'human_support': return setHelpOpen(true);
                     case 'authentication_help':
                     case 'profile_management':
@@ -1239,22 +1281,7 @@ function SenfinAssistantWorkspace() {
                     default: return intake.show('Review');
                   }
                 }}
-                onStart={async () => {
-                  const response = await fetch('/api/applications', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ confirmInitialization: true, idempotencyKey: crypto.randomUUID(), preferredLanguage: language }),
-                  });
-                  const result = await response.json();
-                  if (!response.ok || !result.application?.id || !result.workflow?.progress) {
-                    throw new Error(result.error || 'Draft creation is currently unavailable.');
-                  }
-                  setWorkflowBarData({
-                    applicationId: result.application.id, rulesVersion: result.workflow.rulesVersion,
-                    percentage: result.workflow.progress.percentage, stages: result.workflow.progress.stages,
-                  });
-                  setOnboardingState(prev => activateOnboardingState(prev));
-                  void auth.refreshAuthState();
-                }}
+                onStart={startApplication}
               />}
               isLoadingConversation={isLoadingConversation}
               t={t}
@@ -1265,7 +1292,7 @@ function SenfinAssistantWorkspace() {
                 void sendPrompt(`Please explain this staff message simply: "${text}"`)
               }
               onSelectSuggestion={(prompt) => void sendPrompt(prompt)}
-              onOpenQuestionnaire={() => workflowBarData?.applicationId ? setQuestionnaireOpen(true) : intake.show("Next")}
+              onOpenQuestionnaire={() => intake.show('Application')}
               onOpenMessages={() => setMessagesDialogOpen(true)}
             />
           ) : (
@@ -1286,8 +1313,10 @@ function SenfinAssistantWorkspace() {
               onSelectPrompt={(prompt) => void sendPrompt(prompt)}
             />
           )}
-          <IntakePanel applicationId={workflowBarData?.applicationId} language={language} onAccepted={() => setComposerValue('')} documents={() => setAttachmentDialogOpen(true)}
-            brokerReview={workflowBarData?.applicationId ? () => setReadinessOpen(true) : undefined} />
+          <IntakePanel applicationId={applicationId} live={documentUploadsEnabled}
+            brokerStatus={inbox.status} onSubmitted={inbox.reload} onMessages={() => setMessagesDialogOpen(true)}
+            startApplication={startApplication} language={language} onAccepted={() => setComposerValue('')} documents={() => setAttachmentDialogOpen(true)}
+          />
         </main>
 
         {showScrollBottom && (
@@ -1416,20 +1445,8 @@ function SenfinAssistantWorkspace() {
         )}
 
         {messagesDialogOpen && (
-          <BrokerMessagesDialog
-            open={messagesDialogOpen}
-            onOpenChange={setMessagesDialogOpen}
-            authenticated={auth.authenticated}
-            applicationId={workflowBarData?.applicationId ?? null}
-            language={language}
-            onOpenSignIn={() => {
-              setMessagesDialogOpen(false);
-              setAuthDialogOpen(true);
-            }}
-            onAskAiToExplain={(text) =>
-              void sendPrompt(`Please explain this broker staff message simply: "${text}"`)
-            }
-          />
+          <CustomerInbox key={applicationId} application={applicationId} inbox={inbox}
+            close={() => setMessagesDialogOpen(false)} />
         )}
 
         {correctionsOpen && (

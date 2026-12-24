@@ -38,7 +38,7 @@ export function sanitizeDocumentForResponse(doc: DocumentMetadataRecord): Saniti
     qualityStatus: doc.qualityAssessment?.overallStatus ?? null,
     detectedIssues: doc.qualityAssessment?.detectedIssues ?? [],
     classificationStatus: doc.classification?.classificationStatus ?? null,
-    requiresConfirmation: Boolean(doc.classification?.requiresUserConfirmation && !doc.classification?.confirmedByUser),
+    requiresConfirmation: doc.lifecycleState === 'needs_confirmation' || Boolean(doc.classification?.requiresUserConfirmation && !doc.classification?.confirmedByUser),
     extractionEligible: doc.extractionEligible,
     extractionReadyNote: doc.extractionEligible
       ? 'Prepared for Phase 11 hybrid OCR/AI extraction (not yet extracted).'
@@ -303,8 +303,9 @@ export class DocumentRepository {
     }
     const { data, error } = await this.supabase
       .from('senfin_documents')
-      .select('id, application_id, document_type, storage_path, mime_type, uploaded_at, created_at, updated_at, status, rejection_reason, byte_size, original_filename, checksum_sha256, storage_bucket')
+      .select('id, application_id, document_type, storage_path, mime_type, created_at, updated_at, status, rejection_reason, byte_size, original_filename, checksum_sha256, storage_bucket')
       .eq('application_id', params.applicationId)
+      .eq('owner_user_id', params.ownerUserId)
       .order('created_at', { ascending: false });
 
     if (error) {

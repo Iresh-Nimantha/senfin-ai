@@ -96,7 +96,9 @@ export function applicationForm(draft: Draft) {
       const accepted =
         f.status === 'Confirmed' && !item.rejected && !item.supersededEvidence && englishAnswer(value);
       const issue =
-        value && !englishAnswer(value)
+        f.key === 'branch_code' && value && !/^\d{2,8}$/.test(value)
+          ? 'Use the numeric branch code from your bank.'
+          : value && !englishAnswer(value)
           ? 'Enter the English spelling shown on your documents.'
           : f.key === 'dividend_bank_account' && value && !/^[0-9]{8,}$/.test(value)
             ? 'Check the full account number against your bank proof.'
@@ -136,6 +138,7 @@ export function applicationForm(draft: Draft) {
         ? row.value.slice(3) : row.value;
   }
   const blockers = state.notices.slice();
+  if (state.nic.ok && state.nic.dobCrossCheck === 'mismatch') delete details.date_of_birth;
   const routing = lookupBankRouting(details.bank_name ?? '', details.bank_branch ?? '');
   if (
     (routing?.bankCode && details.bank_code && routing.bankCode !== details.bank_code) ||

@@ -22,10 +22,10 @@ export interface EmbeddingResult {
 }
 
 export function getEmbeddingConfig(env: NodeJS.ProcessEnv = process.env): EmbeddingConfig {
-  const rawProvider = (env.EMBEDDING_PROVIDER || '').trim().toLowerCase();
+  const rawProvider = (env.EMBEDDING_PROVIDER || (env.EMBEDDING_API_KEY ? 'gemini' : '')).trim().toLowerCase();
   const provider: SupportedEmbeddingProvider | null =
     rawProvider === 'gemini' || rawProvider === 'google' ? rawProvider : null;
-  const model = (env.EMBEDDING_MODEL || DEFAULT_GEMINI_EMBEDDING_MODEL).trim();
+  const model = (env.EMBEDDING_MODEL || DEFAULT_GEMINI_EMBEDDING_MODEL).trim().replace(/^models\//, '');
   const apiKeyConfigured = Boolean((env.EMBEDDING_API_KEY || '').trim());
   return {
     provider,
@@ -80,7 +80,7 @@ export async function generateKnowledgeEmbedding(
       body: JSON.stringify({
         model: `models/${cfg.model}`,
         content: { parts: [{ text }] },
-        taskType: options?.taskType ?? 'RETRIEVAL_QUERY',
+        ...(cfg.model === 'gemini-embedding-001' ? { taskType: options?.taskType ?? 'RETRIEVAL_QUERY' } : {}),
         outputDimensionality: cfg.dimensions,
       }),
       signal: options?.signal ?? AbortSignal.timeout(10_000),
@@ -99,7 +99,7 @@ export async function generateKnowledgeEmbedding(
 
     const payload = (await response.json()) as { embedding?: { values?: number[] } };
     const values = payload.embedding?.values;
-    if (!Array.isArray(values) || values.length !== cfg.dimensions) {
+    if (!Array.isArray(values) || values.length !== cfg.dimensions || !values.every(Number.isFinite) || !values.some(v => v !== 0)) {
       return {
         status: 'provider_error',
         provider: cfg.provider!,
