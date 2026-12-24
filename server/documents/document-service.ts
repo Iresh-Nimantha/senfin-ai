@@ -541,11 +541,12 @@ export class DocumentService {
         }
       }
 
-      // The applicant has already selected a bank proof type. All three variants share one database slot.
-      const bank = inspection.classification;
-      if (intent.requestedDocumentType === 'bank_proof' && bank.provider === 'local_deterministic' &&
-          bank.mappedDbDocumentType === 'bank_proof' && bank.candidateDocumentType.startsWith('bank_')) {
-        bank.requiresUserConfirmation = false;
+      // Use the applicant's upload target. Filename and aspect-ratio hints are advisory.
+      const prediction = inspection.classification;
+      if (prediction.provider === 'local_deterministic') {
+        if (prediction.mappedDbDocumentType !== intent.requestedDocumentType)
+          inspection.warnings.push('Check document contents against the selected upload type during review.');
+        prediction.requiresUserConfirmation = false;
       }
       const lifecycleState = resolveLifecycleAfterInspection({
         qualityStatus: inspection.quality.overallStatus,
@@ -556,7 +557,7 @@ export class DocumentService {
 
       if (prior && lifecycleState === 'needs_replacement') {
         return { ok: false, httpStatus: 422, code: 'UNREADABLE_REPLACEMENT',
-          message: 'The replacement failed quality checks. Your previous file remains active.' };
+          message: (inspection.quality.recommendedActions[0]?.en || 'Upload a clearer copy.') + ' Your previous file remains active.' };
       }
       const version = (prior?.version ?? 0) + 1;
       let extractionJobId: string | null = null;
@@ -593,7 +594,7 @@ export class DocumentService {
         checksumSha256: inspection.sha256,
         version,
         replacedDocumentId: intent.replacesDocumentId,
-        isActive: true,
+        isActive: lifecycleState !== 'needs_replacement',
         lifecycleState,
         dbStatus: mapLifecycleToDbStatus(lifecycleState),
         rejectionReason: inspection.quality.requiresReplacement
@@ -714,14 +715,9 @@ export class DocumentService {
     userId: string;
     documentId: string;
   }): Promise<DocumentServiceOutcome<DocumentMetadataRecord>> {
-    const sidecar = getDocumentSidecar(params.documentId);
-    if (sidecar) {
-      if (sidecar.ownerUserId !== params.userId) {
-        return { ok: false, httpStatus: 403, code: 'FORBIDDEN', message: 'Access denied.' };
-      }
-      return { ok: true, httpStatus: 200, code: 'OK', message: 'OK', data: sidecar };
-    }
-    return { ok: false, httpStatus: 404, code: 'NOT_FOUND', message: 'Document not found.' };
+    const stored = await this.repo.findOwnedDocument(params);
+    if (stored) return { ok: true, httpStatus: 200, code: 'OK', message: 'OK', data: stored };
+    return { ok: false, httpStatus: 404, code: 'NOT_FOUND', message: 'Document unavailable.' };
   }
 
   async getPreviewUrl(params: {
@@ -778,19 +774,14 @@ export class DocumentService {
     }
 
     const owned = await this.getOwnedDocument({ userId: params.userId, documentId: params.documentId });
-    let doc = owned.data;
-    if (!doc && params.applicationId) {
-      const records = await this.repo.listApplicationDocuments({
-        applicationId: params.applicationId, ownerUserId: params.userId,
-      });
-      doc = records.data?.find(row => row.id === params.documentId && row.lifecycleState === 'needs_confirmation');
-    }
+    const doc = owned.data;
     if (!doc) return {ok:false, httpStatus:404, code:'NOT_FOUND', message:'Document unavailable.'};
     const ownership = await this.repo.verifyApplicationOwnership({userId: params.userId, applicationId: doc.applicationId});
     if (!ownership.data || !APPLICANT_EDITABLE_STATUSES.includes(ownership.data.status))
       return {ok:false, httpStatus:403, code:'APPLICATION_LOCKED', message:'Application locked.'};
     const nowIso = new Date().toISOString();
-    if (!doc.isActive) return replacementRequired;
+    if (!doc.isActive || doc.lifecycleState !== 'needs_confirmation' ||
+        (params.applicationId && params.applicationId !== doc.applicationId)) return replacementRequired;
     if (doc.documentType !== dbType) {
       const existing = await this.repo.listApplicationDocuments({
         applicationId: doc.applicationId, ownerUserId: params.userId,

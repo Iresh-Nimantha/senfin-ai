@@ -24,6 +24,7 @@ import {
 } from '@/src/components/ui/dialog';
 import {
   formatBytes,
+  normalizeUploadImage,
   runClientPreliminaryValidation,
   type ClientDocumentType,
   type PreliminaryValidationResult,
@@ -65,6 +66,7 @@ interface QueuedDocumentItem {
 }
 
 interface DocumentCollectionDialogProps {
+  startApplication: () => Promise<void>;
   inline?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -176,6 +178,7 @@ function DocumentTarget({
 }
 
 export function DocumentCollectionDialog({
+  startApplication,
   inline = false,
   open,
   onOpenChange,
@@ -187,6 +190,7 @@ export function DocumentCollectionDialog({
   onOpenSignIn,
   onDocumentsChanged,
 }: DocumentCollectionDialogProps) {
+  const [creating, setCreating] = useState(false);
   const [selectedType, setSelectedType] = useState<ClientDocumentType>('nic_front');
   const [queue, setQueue] = useState<QueuedDocumentItem[]>([]);
   const [uploaded, setUploaded] = useState<DocumentSlotRecord[]>([]);
@@ -197,7 +201,16 @@ export function DocumentCollectionDialog({
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [bankRegistryPending, setBankRegistryPending] = useState(true);
   const intake = useIntake();
-  const batch = scanReadiness(intake.draft, queue, uploaded, uploadsEnabled && !!applicationId);
+  const readiness = scanReadiness(intake.draft, queue, uploaded, uploadsEnabled && !!applicationId);
+  const [registry, setRegistry] = useState<'loading'|'ready'|'failed'>('loading');
+  const [reload, setReload] = useState(0);
+  const liveRegistry = uploadsEnabled && !!applicationId && authenticated && emailVerified;
+  const restored = uploaded.filter(row => row.isActive && !queue.some(item => item.documentId === row.id));
+  const unscanned = restored.filter(row => !queue.some(item => documentSlot(row.documentType) === documentSlot(item.documentType)) && !['selfie','broker_requested'].includes(row.documentType)
+    && !row.requiresConfirmation && row.lifecycleState !== 'needs_replacement'
+    && !evidenceSources(intake.draft, row.documentType).some(source => source.endsWith(' · ' + row.id.slice(-6))));
+  const batch = { ...readiness, ready: readiness.ready && (!liveRegistry ||
+    (registry === 'ready' && !unscanned.length && !restored.some(row => row.requiresConfirmation || row.lifecycleState === 'needs_replacement'))) };
   const [groqAvailable, setGroqAvailable] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -262,14 +275,25 @@ export function DocumentCollectionDialog({
         !['selfie', 'broker_requested'].includes(i.documentType),
     );
     setSteps(
-      tasks.map((i) => ({
-        label: 'Reading ' + DOC_TYPE_LABELS[i.documentType][language],
-        status: 'pending',
-      })),
+      tasks.flatMap((i) => [
+        {
+          label: 'Reading ' + DOC_TYPE_LABELS[i.documentType][language],
+          status: 'pending',
+        },
+        {
+          label: 'Applying CDS guidelines to ' + DOC_TYPE_LABELS[i.documentType][language],
+          status: 'pending',
+        },
+      ]),
     );
-    const mark = (item: QueuedDocumentItem, status: Step['status']) =>
+    const mark = (item: QueuedDocumentItem, status: Step['status'], stepOffset = 0) =>
       setSteps((prev) =>
-        prev.map((step, index) => (tasks[index] === item ? { ...step, status } : step)),
+        prev.map((step, index) => {
+          const taskIndex = Math.floor(index / 2);
+          const offset = index % 2;
+          if (tasks[taskIndex] !== item || offset !== stepOffset) return step;
+          return { ...step, status };
+        }),
       );
     const ctl = new AbortController();
     running.current = ctl;
@@ -297,7 +321,7 @@ export function DocumentCollectionDialog({
         const update = (msg: string) => {
           if (!signal.aborted) setProgress(DOC_TYPE_LABELS[item.documentType].en + ' · ' + msg);
         };
-        mark(item, 'running');
+        mark(item, 'running', 0);
         update('Checking file…');
         const timer = setTimeout(() => ctl.abort(), 120000);
         try {
@@ -306,7 +330,7 @@ export function DocumentCollectionDialog({
               if (signal.aborted) return;
               for (const [key, c] of Object.entries(fields)) {
                 found.add(key);
-                c.source += ' · ' + item.id.slice(-6);
+                c.source += ' · ' + (item.documentId ?? item.id).slice(-6);
               }
               for (const [key, value] of Object.entries(fields)) {
                   const previous = replacement[key];
@@ -343,7 +367,7 @@ export function DocumentCollectionDialog({
               const { suggestions } = await response.json() as {suggestions: Draft};
               for (const [key, candidate] of Object.entries(suggestions)) {
                 if (replacement[key]) continue;
-                replacement[key] = { ...candidate, source: candidate.source + ' · ' + item.id.slice(-6) };
+                replacement[key] = { ...candidate, source: candidate.source + ' · ' + (item.documentId ?? item.id).slice(-6) };
                 found.add(key);
               }
               analysisNote = 'Groq and local scan · ';
@@ -353,6 +377,9 @@ export function DocumentCollectionDialog({
             }
           }
           if (found.size && !signal.aborted) {
+            mark(item, 'running', 1);
+            update('Processing with CDS guidelines…');
+            mark(item, 'completed', 0);
             const existingSources = evidenceSources(intake.draft, item.documentType);
             if (existingSources.length) intake.replaceEvidence(replacement, existingSources);
             else intake.add(replacement);
@@ -362,7 +389,8 @@ export function DocumentCollectionDialog({
           }
           if (found.size) success = true;
           else failed = true;
-          mark(item, found.size ? 'completed' : 'failed');
+          mark(item, found.size ? 'completed' : 'failed', 0);
+          if (found.size) mark(item, 'completed', 1);
           const incomplete =
             item.documentType === 'nic_front'
               ? !found.has('nic_number') || !found.has('full_legal_name')
@@ -380,7 +408,8 @@ export function DocumentCollectionDialog({
           );
         } catch {
           failed = true;
-          mark(item, signal.aborted ? 'cancelled' : 'failed');
+          mark(item, signal.aborted ? 'cancelled' : 'failed', 0);
+          mark(item, signal.aborted ? 'cancelled' : 'failed', 1);
           report(
             signal.aborted
               ? item.replacementFor
@@ -450,20 +479,57 @@ export function DocumentCollectionDialog({
   useEffect(() => {
     if (!open || !canUploadLive || !applicationId) return;
     const controller = new AbortController();
+    setRegistry('loading');
     fetch('/api/applications/' + encodeURIComponent(applicationId) + '/documents', {
       signal: controller.signal, cache: 'no-store',
     }).then(async response => {
       if (!response.ok) throw Error();
-      const { documents } = await response.json();
-      if (!controller.signal.aborted && Array.isArray(documents)) setUploaded(documents);
+      const { documents, schemaStatus } = await response.json();
+      if (!Array.isArray(documents) || (schemaStatus && schemaStatus !== 'ok')) throw Error();
+      if (controller.signal.aborted) return;
+      setUploaded(documents);
+      setQueue(prev => prev.filter(item => !item.documentId ||
+        documents.some((row: DocumentSlotRecord) => row.isActive && row.id === item.documentId)));
+      setRegistry('ready');
     }).catch(() => {
-      if (!controller.signal.aborted) setDropError('Could not check uploaded documents. Reopen to retry.');
+      if (!controller.signal.aborted) setRegistry('failed');
     });
     return () => controller.abort();
-  }, [open, applicationId, canUploadLive]);
+  }, [open, applicationId, canUploadLive, reload]);
+
+  // Resume interrupted scans only after all required documents are present.
+  const resumeIds = unscanned.map(row => row.id).join(',');
+  const canResume = open && canUploadLive && intake.status === 'Saved' && registry === 'ready' &&
+    !readiness.missing.length && !readiness.blocked && !running.current && !!resumeIds;
+  useEffect(() => {
+    if (!canResume) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal, cache: 'no-store' as const };
+    void (async () => {
+      const items: QueuedDocumentItem[] = [];
+      for (const row of unscanned) {
+        const response = await fetch('/api/documents/' + row.id + '/preview', options);
+        if (!response.ok) throw Error();
+        const { url, mimeType } = await response.json();
+        if (!url || !mimeType) throw Error();
+        const original = await fetch(url, { ...options, credentials: 'omit' });
+        if (!original.ok) throw Error();
+        const file = new File([await original.blob()], row.originalFilename || row.documentType, {type: mimeType});
+        const documentType = row.documentType as ClientDocumentType;
+        const preliminary = await runClientPreliminaryValidation(file, documentType);
+        if (!preliminary.ok) throw Error();
+        items.push({ id: row.id, documentId: row.id, file, documentType, preliminary,
+          previewUrl: null, state: 'ready_for_extraction', requiresConfirmation: false,
+          uploadProgress: null, message: 'Saved' });
+      }
+      if (!controller.signal.aborted) setQueue(prev => [...prev, ...items.filter(item =>
+        !prev.some(other => documentSlot(other.documentType) === documentSlot(item.documentType)))]);
+    })().catch(() => { if (!controller.signal.aborted) setRegistry('failed'); });
+    return () => controller.abort();
+  }, [canResume, resumeIds, applicationId]);
   const occupied = (type: string) => Number(!!activeDocument(uploaded, type) ||
     queue.some(item => documentSlot(item.documentType) === documentSlot(type)) ||
-    evidenceSources(intake.draft, type).length > 0);
+    (!canUploadLive && evidenceSources(intake.draft, type).length > 0));
 
   // Cleanup object URLs when dialog unmounts
   useEffect(() => {
@@ -482,9 +548,9 @@ export function DocumentCollectionDialog({
       const prior = queue.find(row => documentSlot(row.documentType) === slot);
       if (prior && ['uploading','finalizing','validating'].includes(prior.state)) return setDropError('Wait for this file to finish before replacing it.');
       const live = activeDocument(uploaded, explicitType);
-      const replacementFor = prior?.documentId ? { id: prior.id, documentId: prior.documentId }
+      const replacementFor = prior?.documentId && prior.state !== 'needs_replacement' ? { id: prior.id, documentId: prior.documentId }
         : prior?.replacementFor ?? (live ? { id: live.id, documentId: live.id }
-        : prior || evidenceSources(intake.draft, explicitType).length ? { id: prior?.id ?? slot, documentId: null } : undefined);
+        : prior || (!canUploadLive && evidenceSources(intake.draft, explicitType).length) ? { id: prior?.id ?? slot, documentId: null } : undefined);
       const additions: QueuedDocumentItem[] = files.map((file) => {
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const docType = explicitType;
@@ -512,7 +578,8 @@ export function DocumentCollectionDialog({
       setQueue(prev => [...additions, ...prev.filter(row => documentSlot(row.documentType) !== slot)]);
 
       for (const item of additions) {
-        const check = await runClientPreliminaryValidation(item.file, item.documentType);
+        const file = await normalizeUploadImage(item.file).catch(() => item.file);
+        const check = await runClientPreliminaryValidation(file, item.documentType);
         setQueue((prev) =>
           prev.map((q) => {
             if (q.id !== item.id) return q;
@@ -526,7 +593,7 @@ export function DocumentCollectionDialog({
             }
             return {
               ...q,
-              preliminary: check,
+              file, preliminary: check,
               state: canUploadLive && !['passport_bio', 'company_registration', 'tin_evidence'].includes(item.documentType) ? 'waiting' : 'blocked_gate',
               message: ['passport_bio', 'company_registration', 'tin_evidence'].includes(item.documentType) ? 'Ready to analyze locally.' : canUploadLive
                 ? (check.warnings[0] ?? 'Ready to upload securely.')
@@ -688,7 +755,7 @@ export function DocumentCollectionDialog({
       }
 
       const doc = completeData.document;
-      setUploaded(prev => [{ id: doc.id, documentType: item.documentType, isActive: true },
+      setUploaded(prev => [{ ...doc, originalFilename: item.file.name, documentType: item.documentType, isActive: doc.lifecycleState !== 'needs_replacement' },
         ...prev.filter(row => documentSlot(row.documentType) !== documentSlot(item.documentType))]);
       setQueue((prev) =>
         prev.map((q) =>
@@ -757,39 +824,21 @@ export function DocumentCollectionDialog({
     }
   };
 
-  const handleConfirmClassification = async (
-    item: QueuedDocumentItem,
-    confirmedType: ClientDocumentType,
-  ) => {
-    if (!item.documentId) return;
-    if (documentSlot(confirmedType) !== documentSlot(item.documentType) && occupied(confirmedType)) {
-      setDropError('This document type already has a file. Choose Replace on that file.');
-      return;
-    }
-    const resp = await fetch(`/api/documents/${item.documentId}/confirm-classification`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmedDocumentType: confirmedType, confirm: true, applicationId }),
-    });
-    if (!resp.ok) setDropError('Unable to confirm the document type. Try again.');
-    if (resp.ok) {
-      setUploaded(prev => prev.map(row => row.id === item.documentId ? {...row, documentType: confirmedType} : row));
-      setQueue((prev) =>
-        prev.map((q) =>
-          q.id === item.id
-            ? {
-                ...q,
-                documentType: confirmedType,
-                requiresConfirmation: false,
-                state: 'ready_for_extraction',
-                message: 'Classification confirmed. Prepared for Phase 11 extraction.',
-              }
-            : q,
-        ),
-      );
+  async function confirmSavedType(id: string, documentType: string) {
+    try {
+      const response = await fetch('/api/documents/' + id + '/confirm-classification', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmedDocumentType: documentSlot(documentType), confirm: true, applicationId }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.document) throw Error(result.error || 'Unable to confirm this document.');
+      setUploaded(prev => prev.map(row => row.id === id ? result.document : row));
+      setQueue(prev => prev.map(row => row.documentId === id ? { ...row, requiresConfirmation: false,
+        state: result.document.lifecycleState, message: 'Saved' } : row));
+      setDropError('');
       onDocumentsChanged?.();
-    }
-  };
+    } catch (error) { setDropError(error instanceof Error ? error.message : 'Unable to confirm this document.'); }
+  }
 
   const handleRemove = (id: string) => {
     const xhr = activeXhrsRef.current.get(id);
@@ -802,7 +851,7 @@ export function DocumentCollectionDialog({
   };
 
   const waitingCount = queue.filter(q => q.state === 'waiting').length;
-  const uploadReady = canUploadLive && waitingCount > 0 && !queue.some(row =>
+  const uploadReady = registry === 'ready' && canUploadLive && waitingCount > 0 && !queue.some(row =>
     ['validating','uploading','finalizing'].includes(row.state));
   const uploading = useRef(false);
   useEffect(() => {
@@ -837,7 +886,18 @@ export function DocumentCollectionDialog({
           again.
         </p>
       )}
-      {progress || reviewPending ? (
+      {uploadsEnabled && authenticated && emailVerified && !applicationId ? (
+        <div className="grid gap-3">
+          <p>Open your Senfin application to save documents and resume after refreshing.</p>
+          <Button disabled={creating} onClick={async () => {
+            setCreating(true);
+            try { await startApplication(); }
+            catch { setDropError('Could not open your application. Please try again.'); }
+            finally { setCreating(false); }
+          }}>{creating ? 'Opening…' : 'Open application'}</Button>
+          {dropError && <p role="alert">{dropError}</p>}
+        </div>
+      ) : progress || reviewPending ? (
         <div className="grid gap-4 py-5 text-center">
           <div className="scan-sheet">
             {progress ? <FileText size={60} /> : <CheckCircle2 size={60} className="activity-check" />}
@@ -967,6 +1027,17 @@ export function DocumentCollectionDialog({
             </p>
           )}
 
+          {liveRegistry && registry === 'loading' && <p role="status">Checking saved documents…</p>}
+          {liveRegistry && registry === 'failed' && <div role="alert">Could not restore the saved files.
+            <Button variant="outline" onClick={() => setReload(n => n + 1)}>Retry</Button>
+          </div>}
+          {canResume && <p role="status">Restoring saved files for scanning…</p>}
+          {restored.map(row => <div key={row.id} className="rounded-xl border p-3 text-sm break-words">
+            <p className="font-medium">{DOC_TYPE_LABELS[row.documentType as ClientDocumentType]?.[language] ?? row.documentType}</p>
+            <p>{row.originalFilename} · {row.lifecycleState === 'needs_replacement' ? 'Replace this file' : 'Saved'}</p>
+            {row.requiresConfirmation && row.lifecycleState !== 'needs_replacement' &&
+              <Button onClick={() => void confirmSavedType(row.id, row.documentType)}>Confirm selected type</Button>}
+          </div>)}
           {queue.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -1068,7 +1139,7 @@ export function DocumentCollectionDialog({
                                   ? 'Uploaded'
                                   : item.state === 'failed' && item.preliminary?.ok
                                     ? item.message || 'Upload failed. Try again.'
-                                    : item.state==='needs_replacement'?'Please replace this document.':item.state==='needs_confirmation'?'Confirm the document type.':item.message}
+                                    : item.state==='needs_replacement'?item.message || 'Please replace this document.':item.state==='needs_confirmation'?'Confirm the document type.':item.message}
                           </span>
                         </p>
                       </div>
@@ -1136,8 +1207,8 @@ export function DocumentCollectionDialog({
                         </label>
                         <span role="status">
                           {reports[item.id]?.message ??
-                            (item.replacementFor
-                              ? 'Replacement selected. Analyze to compare it with the earlier file.'
+                            (item.replacementFor && !item.documentId
+                              ? 'Replacement selected.'
                               : '')}
                         </span>
                       </div>
@@ -1152,32 +1223,9 @@ export function DocumentCollectionDialog({
                     )}
 
                     {item.state === 'needs_confirmation' && item.documentId && (
-                      <div className="rounded-lg border border-border bg-surface p-2.5 space-y-2">
-                        <p className="text-[11px] font-medium text-foreground">
-                          Please confirm this document type:
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(
-                            [
-                              'bank_proof',
-                              'address_proof',
-                              'selfie',
-                              'broker_requested',
-                              'nic_front',
-                              'nic_back',
-                            ] as ClientDocumentType[]
-                          ).map((opt) => (
-                            <Button
-                              key={opt}
-                              size="sm"
-                              variant={opt === item.documentType ? 'default' : 'outline'}
-                              onClick={() => void handleConfirmClassification(item, opt)}
-                            >
-                              {DOC_TYPE_LABELS[opt][language]}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
+                      <Button onClick={() => void confirmSavedType(item.documentId!, item.documentType)}>
+                        Confirm {DOC_TYPE_LABELS[item.documentType][language]}
+                      </Button>
                     )}
                   </li>
                 ))}

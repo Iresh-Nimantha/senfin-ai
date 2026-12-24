@@ -1367,7 +1367,8 @@ function SenfinAssistantWorkspace() {
 
         {auth.authenticated && auth.profile?.emailVerified || attachmentDialogOpen ? (
           <DocumentCollectionDialog
-            key={intake.epoch}
+            key={intake.epoch + ':' + applicationId}
+            startApplication={startApplication}
             open={attachmentDialogOpen}
             onOpenChange={setAttachmentDialogOpen}
             authenticated={auth.authenticated}

@@ -245,3 +245,15 @@ export async function runClientPreliminaryValidation(
     blurHint,
   };
 }
+
+// Align camera image metadata with the actual bytes before requesting a signed upload.
+export async function normalizeUploadImage(file: File) {
+  if (!/\.(jpe?g|png|webp)$/i.test(file.name)) return file;
+  const header = String.fromCharCode(...new Uint8Array(await file.slice(0,12).arrayBuffer()));
+  const ext = header.startsWith('\xff\xd8\xff') ? 'jpeg'
+    : header.startsWith('\x89PNG\r\n\x1a\n') ? 'png'
+    : /^RIFF[\s\S]{4}WEBP/.test(header) ? 'webp' : null;
+  if (!ext) return file;
+  const name = file.name.replace(/\.[^.]+$/, '.' + (ext === 'jpeg' ? 'jpg' : ext));
+  return new File([file], name, {type: 'image/' + ext, lastModified: file.lastModified});
+}

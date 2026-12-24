@@ -99,6 +99,7 @@ export async function measureImageQualityIndicators(
     failOn: 'error',
   })
     .rotate()
+    .flatten({ background: '#fff' })
     .resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true })
     .grayscale()
     .raw()

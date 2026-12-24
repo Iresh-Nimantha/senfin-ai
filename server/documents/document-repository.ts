@@ -294,6 +294,17 @@ export class DocumentRepository {
     return { status: 'ok', data: record.id };
   }
 
+  async findOwnedDocument(params: { userId: string; documentId: string }) {
+    if (!this.supabase) return null;
+    const { data, error } = await this.supabase.from('senfin_documents')
+      .select('application_id').eq('id', params.documentId).eq('owner_user_id', params.userId).maybeSingle();
+    if (error || !data) return null;
+    const records = await this.listApplicationDocuments({
+      applicationId: data.application_id, ownerUserId: params.userId,
+    });
+    return records.status === 'ok' ? records.data?.find(doc => doc.id === params.documentId && doc.isActive) : null;
+  }
+
   async listApplicationDocuments(params: {
     applicationId: string;
     ownerUserId: string;
@@ -323,7 +334,7 @@ export class DocumentRepository {
     const mapped: DocumentMetadataRecord[] = rows.map((row) => {
       const id = String(row.id);
       const sidecar = documentSidecarStore.get(id);
-      if (sidecar && sidecar.ownerUserId === params.ownerUserId) {
+      if (sidecar && sidecar.ownerUserId === params.ownerUserId && sidecar.applicationId === params.applicationId && row.status === sidecar.dbStatus && row.document_type === sidecar.documentType) {
         return {
           ...sidecar,
           dbStatus: (row.status as DocumentMetadataRecord['dbStatus']) ?? sidecar.dbStatus,

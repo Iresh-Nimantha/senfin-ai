@@ -421,7 +421,9 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
         : await fetch('/api/intake/review?application=' + applicationId, {cache:'no-store'});
       const result = await response.json();
       if (!response.ok) throw Error(result.message || 'Unable to check this application.');
-      if (review || ['submitted','under_review','approved','rejected'].includes(result.status)) {
+      if (review && !['submitted','under_review','approved','rejected'].includes(result.status))
+        throw Error('Submission could not be verified. Refresh your application before retrying.');
+      if (['submitted','under_review','approved','rejected'].includes(result.status)) {
         setSubmitted(result.status);
         onSubmitted();
       } else if (result.draftRevision === revision) {
@@ -599,7 +601,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
             </label>}
           </div>}
           <Button disabled={busy || status !== 'Saved' || !!review && (!consent || !!review.issues.length)}
-            onClick={save}>{review ? 'Submit for review' : 'Review before submitting'}</Button>
+            onClick={save}>{review ? (busy ? 'Submitting…' : 'Submit') : 'Review before submitting'}</Button>
           {review && <Button variant="ghost" disabled={busy} onClick={() => setReview(undefined)}>Back to editing</Button>}
         </div>
       )}

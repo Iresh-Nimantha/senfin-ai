@@ -16,6 +16,9 @@ export interface DocumentSlotRecord {
   id: string;
   documentType: string;
   isActive: boolean;
+  lifecycleState?: string;
+  originalFilename?: string;
+  requiresConfirmation?: boolean;
 }
 
 export function activeDocument(records: DocumentSlotRecord[], type: string) {
@@ -45,7 +48,8 @@ export function scanReadiness(draft: Draft, queue: ScanItem[], uploaded: Documen
   const missing = required.filter(slot => {
     const selected = queue.find(row => documentSlot(row.documentType) === slot);
     if (selected) return !readyFile(selected);
-    if (activeDocument(uploaded, slot)) return false;
+    const saved = activeDocument(uploaded, slot);
+    if (saved) return !!saved.requiresConfirmation || ['needs_confirmation','needs_replacement'].includes(saved.lifecycleState ?? '');
     if (live) return true;
     return !Object.values(draft).some(field => field.page && field.value && !field.rejected &&
       !field.supersededEvidence && documentSlot(field.source.split(' · ')[0]) === slot);
