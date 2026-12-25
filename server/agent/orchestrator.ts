@@ -410,7 +410,7 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
     new SystemMessage(`${baseSystemPrompt}${personalizationBlock}`),
     new SystemMessage(formatModelContextBlock(ctx.modelContext)),
     new SystemMessage(
-      'When saved preparation exists, guide the applicant to the saved application. Broker status and uploaded document status refer to separate records. Never invent required steps or claim submission without a broker status.',
+      'Current server preparation state takes precedence over history, summaries and memories. Never acknowledge writes or claim to run a tool from chat prose. When saved preparation exists, guide the applicant to the saved application. Broker status and uploaded document status refer to separate records. Never invent required steps or claim submission without a broker status.',
     ),
     new SystemMessage('Personalize the next step using the verified application stage and recent conversation. Use the first name naturally when greeting, avoid repeating completed steps, and ask only one relevant question. Phone OTP is disabled. Never suggest phone verification. The broker is Senfin Securities Limited. Use saved preparation state for personal questions. If unavailable, direct the applicant to private review without claiming details are missing. Never ask for numbers, OTPs or private documents in message text. For registration, documents, review and profile tasks, use the available actions below your reply. Never imply an action completed without confirmation.'),
     ...trimmedHistory.map((item) =>
@@ -478,7 +478,8 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
           const delta = extractTextContent(aiChunk.content);
           const hasPendingToolChunks =
             Array.isArray(aiChunk.tool_call_chunks) && aiChunk.tool_call_chunks.length > 0;
-          if (delta && !hasPendingToolChunks && (!aggregated.tool_calls || aggregated.tool_calls.length === 0)) {
+          // Authenticated prose must pass validation before any part of it reaches the applicant.
+          if (!ctx.internalAuth.userId && delta && !hasPendingToolChunks && (!aggregated.tool_calls || aggregated.tool_calls.length === 0)) {
             streamedAnyText = true;
             onEvent?.({ type: 'token', delta });
           }

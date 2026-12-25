@@ -56,7 +56,8 @@ test('NIC text preserves explicit multilingual names, extracts address and rejec
   assert.equal(front.legal_name_ta.value, 'குமார் ராஜா');
   assert.equal(prepared.date_of_birth.value, '1990-01-01');
   assert.equal(prepared.residential_postal_code.value, '00100');
-  assert.equal(prepared.occupation, undefined);
+  assert.equal(prepared.occupation.value, 'Teacher');
+  assert.ok(!prepared.occupation.confirmed);
   assert.equal(extractPage('nic_front', '199000100001 / 199100100001', 1).nic_number, undefined);
 });
 

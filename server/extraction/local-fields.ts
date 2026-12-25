@@ -78,7 +78,8 @@ export function runDeterministicTextExtraction(params: {
     } else if (spec.fieldKey === 'residentialAddress') {
       matched = findLineValue(lineStrings, /(?:address|residential\s*address|ලිපිනය|முகவரி)\s*[:\-]\s*(.+)/iu);
     } else if (spec.fieldKey === 'bankName') {
-      matched = findLineValue(lineStrings, /(?:bank\s*name|bank)\s*[:\-]\s*(.+)/i);
+      matched = findLineValue(lineStrings, /^bank(?:\s*name)?\s*[:\-]\s*(.+)/i)
+        ?? findLineValue(lineStrings, /^([\p{L}][\p{L} .&'’()-]{0,95}\sbank(?:\s+plc)?)\s*[-–—:]\s*(?:(?:sample|bank|account|monthly|savings|current)\s+)*statement(?:\s+of\s+account)?$/iu);
     } else if (spec.fieldKey === 'branchName') {
       matched = findLineValue(lineStrings, /(?:branch\s*name|branch)\s*[:\-]\s*(.+)/i);
     } else if (spec.fieldKey === 'accountNumber') {

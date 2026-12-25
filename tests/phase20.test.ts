@@ -31,7 +31,7 @@ for (const [description, status] of [
     assert.equal(understand('I am ' + description).employment_status.value, status),
   );
 }
-test('bank fields preserve digits and isolate legal name', () => {
+test('bank fields preserve digits and suggest a name without verifying legal identity', () => {
   const bank = extractPage(
     'bank_proof',
     'Bank name: Example Bank\nBranch: Central\nAccount holder: Test Person\nAccount number: 0012345678\nCurrency: lkr',
@@ -40,7 +40,9 @@ test('bank fields preserve digits and isolate legal name', () => {
   assert.equal(bank.dividend_bank_account.value, '0012345678');
   assert.equal(bank.account_holder_name.value, 'Test Person');
   assert.equal(bank.account_currency.value, 'LKR');
-  assert.ok(!bank.full_legal_name);
+  assert.equal(bank.full_legal_name.value, 'Test Person');
+  assert.match(bank.full_legal_name.source,/Holder suggestion/);
+  assert.ok(!bank.full_legal_name.confirmed);
   assert.ok(inspectDraft({ ...bank, full_legal_name: candidate('Another Person') }).notices.length);
 });
 test('NIC formats, empty OCR, cross-check, correction and stale dates', () => {

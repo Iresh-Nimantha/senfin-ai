@@ -100,10 +100,8 @@ export function applicationForm(draft: Draft) {
           ? 'Use the numeric branch code from your bank.'
           : value && !englishAnswer(value)
           ? 'Enter the English spelling shown on your documents.'
-          : f.key === 'dividend_bank_account' && value && !/^[0-9]{8,}$/.test(value)
-            ? 'Check the full account number against your bank proof.'
-            : f.key === 'dividend_bank_account' && category === 'resident_individual' && value && !/^(?:\d{12}|\d{15})$/.test(value)
-              ? 'This CDS channel expects 12 digits, or 15 digits on the original statement. Check other formats with the broker.'
+          : f.key === 'dividend_bank_account' && value && !/^\d{8,24}$/.test(value)
+            ? 'Check the full 8–24 digit account number against your bank proof.'
             : f.key.endsWith('email') && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
               ? 'Check the email address.'
             : f.key === 'account_type' && category === 'foreign_individual' && value && !/\b(?:IIA|CTRA|Inward Investment Account|Capital Transactions? Rupee Account)\b/i.test(value)

@@ -15,9 +15,7 @@ export interface ExtractionPolicyConfig {
 
 export function loadExtractionPolicyConfig(): ExtractionPolicyConfig {
   const serverCfg = getServerConfig();
-  const externalAiFlag =
-    process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true' ||
-    process.env.GROQ_VISION_APPROVED === 'true';
+  const externalAiFlag = serverCfg.documentExternalAiEnabled;
 
   const rawExtractionModel = (
     process.env.GROQ_EXTRACTION_MODEL ||

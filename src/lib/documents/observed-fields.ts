@@ -2,8 +2,12 @@
 const transactionHeading =
   /^\s*(?:transactions?(?:\s+history|\s+details|\s+date)?\b|date\s+(?:value\s+date\s+)?(?:description|particulars)\b|opening\s+balance\b|running\s+balance\b|\d{4}[-/]\d{2}[-/]\d{2}\s+(?=[^:\n]))/imu;
 
-export function bankHeader(text: string) {
-  return text.split(transactionHeading, 1)[0];
+export function bankHeader(text: string, page = 1) {
+  const header = text.split(transactionHeading, 1)[0];
+  // Continuation pages may start directly with transaction rows.
+  return page === 1 ? header : header.split(/\r?\n/).filter(line =>
+    /^\s*[\p{L}\p{M} /.#_()-]{2,64}\s*[:=]/u.test(line)
+  ).join('\n');
 }
 
 export interface ObservedValue {

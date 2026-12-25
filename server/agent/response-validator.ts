@@ -21,6 +21,10 @@ export function sanitizeAssistantText(raw: string): string {
     .replace(/gsk_[a-zA-Z0-9]{12,}/g, '[REDACTED_KEY]')
     .replace(/eyJ[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{10,}/g, '[REDACTED_TOKEN]');
 
+  // Only the verified draft mutation path can acknowledge an application write.
+  if (/\b(?:i|we)(?:['’]ve| have)? (?:successfully )?(?:saved|changed|updated|corrected|removed|deleted|recorded|confirmed|submitted)\b|\b(?:your |the )?(?:application|details|information|answer|changes?|draft|occupation|employer|address|account|name|date of birth) (?:has been |have been |is |was |were )?(?:successfully )?(?:updated|saved|changed|corrected|recorded|submitted|confirmed)\b/i.test(withoutSecrets)) {
+    return 'Check the latest saved answers in your application. Review and confirm any pending changes there.';
+  }
   return redactPotentialPii(withoutSecrets);
 }
 

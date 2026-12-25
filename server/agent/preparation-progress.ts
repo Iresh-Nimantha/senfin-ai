@@ -32,13 +32,13 @@ export async function loadPreparationProgress(client: SupabaseClient, userId: st
   try {
     const { data, error } = await client
       .from('senfin_applicant_drafts')
-      .select('payload')
+      .select('revision,payload')
       .eq('user_id', userId)
       .maybeSingle();
     if (error) return { status: 'unavailable' as const };
     const parsed = draftSchema.safeParse(data?.payload ?? {});
     return parsed.success
-      ? { status: 'loaded' as const, progress: summarizePreparation(parsed.data) }
+      ? { status: 'loaded' as const, revision:data?.revision??0, progress: summarizePreparation(parsed.data) }
       : { status: 'unavailable' as const };
   } catch {
     return { status: 'unavailable' as const };

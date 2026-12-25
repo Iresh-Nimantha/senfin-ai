@@ -13,6 +13,22 @@ import type { Draft } from '../src/lib/documents/scan';
 import { extractPage } from '../src/lib/documents/scan';
 import { pdfRows } from '../src/lib/documents/pdf-rows';
 
+test('resident broker review exposes all mandatory questions and accepts account lengths supported by both forms and storage', () => {
+  const draft = fixture();
+  draft.applicant_category = { ...candidate('resident_individual'), confirmed: true };
+  for (const digits of ['00123456', '0012345678', '0'.repeat(24)]) {
+    draft.dividend_bank_account = { ...candidate(digits), confirmed: true };
+    const form = applicationForm(draft);
+    assert.ok(form.pending.some(row => row.key === 'investment_strategy' && row.needed));
+    assert.ok(!form.blockers.some(issue => issue.includes('required field')));
+    assert.equal(form.details.account_number, digits);
+  }
+  for (const invalid of ['0123456', '1'.repeat(25), '00123456x']) {
+    draft.dividend_bank_account = { ...candidate(invalid), confirmed: true };
+    assert.ok(applicationForm(draft).pending.some(row => row.key === 'dividend_bank_account' && row.issue));
+  }
+});
+
 test('CDS category forms apply distinct checklists and resident account formatting preserves evidence', () => {
   const draft = fixture();
   const answer = (value: string) => ({ ...candidate(value), confirmed: true });

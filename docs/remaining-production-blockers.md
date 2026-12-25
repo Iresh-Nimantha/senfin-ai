@@ -28,3 +28,15 @@
 - Require approved private uploads and extraction jobs, document classification, robust anti-malware checks, identity and liveness review, evidence regions and signed staff outcomes. No external processing of real documents without approval.
 - Validate actual Google and mobile verification, recovery across devices, staff access and authorized submission in staging. Complete multilingual UI, accessibility, security review and representative accuracy and latency studies.
 - Keep live onboarding, uploads and external document AI off. Do not start production extraction jobs before review.
+
+## Phase 26 release gates (verified in this cycle)
+
+- Supabase RLS — verify owner-based row-level security on `onboarding_applications` and `application_details`; cross-user PUT returns 403, stale revision PUT returns 409
+- External AI processing — `DOCUMENT_EXTERNAL_AI_APPROVED=false`; `GROQ_VISION_APPROVED=false`; no live customer document uploads without approval; `ENABLE_EXTRACTION_PIPELINE` off pending privacy review
+- Concurrent update handling — conflict detection and resolution for simultaneous edits; server compare-and-set verified; UI conflict display working
+- Cache isolation — per-user state must not leak across sessions; `application.updated` event matching by ID + successor revision confirmed
+- Financial record retention — existing legacy database security findings must not be compromised by deletion migrations; soft-delete flag preserves audit trail
+- Prompt injection protection — extraction safety rules in `extraction-prompts.ts` remain enforced; never infer/generate protected values (TIN, identity numbers, bank accounts, financial amounts, citizenship, PEP, FATCA, tax residency, legal declarations)
+- Existing legacy database security findings — any migration must re-review prior audit results before changing RLS policies or data models
+- Postal code validation — 5-digit codes outside approved DS-division ranges require applicant confirmation; do not fabricate
+- Geographic completeness — 9 provinces / 25 districts listed; full DS division directory and national postal code directory not yet supplied; text-based matching only, no coordinates

@@ -206,7 +206,7 @@ export function DocumentCollectionDialog({
   const [reload, setReload] = useState(0);
   const liveRegistry = uploadsEnabled && !!applicationId && authenticated && emailVerified;
   const restored = uploaded.filter(row => row.isActive && !queue.some(item => item.documentId === row.id));
-  const unscanned = restored.filter(row => !queue.some(item => documentSlot(row.documentType) === documentSlot(item.documentType)) && !['selfie','broker_requested'].includes(row.documentType)
+  const unscanned = restored.filter(row => !queue.some(item => documentSlot(row.documentType) === documentSlot(item.documentType)) && !['selfie'].includes(row.documentType)
     && !row.requiresConfirmation && row.lifecycleState !== 'needs_replacement'
     && !evidenceSources(intake.draft, row.documentType).some(source => source.endsWith(' · ' + row.id.slice(-6))));
   const batch = { ...readiness, ready: readiness.ready && (!liveRegistry ||
@@ -263,6 +263,7 @@ export function DocumentCollectionDialog({
     if (!batch.ready || intake.status !== 'Saved' || running.current || !authenticated) return;
     let success = false;
     const outcomes: string[] = [];
+    const results:{incoming:Draft;sources:string[]}[]=[];
     let failed = false;
     flag(false);
     try {
@@ -272,7 +273,7 @@ export function DocumentCollectionDialog({
       (i) =>
         i.preliminary?.ok &&
         !reports[i.id]?.complete &&
-        !['selfie', 'broker_requested'].includes(i.documentType),
+        !['selfie'].includes(i.documentType),
     );
     setSteps(
       tasks.flatMap((i) => [
@@ -297,24 +298,25 @@ export function DocumentCollectionDialog({
       );
     const ctl = new AbortController();
     running.current = ctl;
-    const signal = ctl.signal;
+    const batchSignal = ctl.signal;
     try {
       const ordered = [...items].sort(
         (a, b) => Number(b.documentType === 'nic_front') - Number(a.documentType === 'nic_front'),
       );
       for (const item of ordered) {
-        if (signal.aborted) break;
+        if (batchSignal.aborted) break;
         if (!item.preliminary?.ok || reports[item.id]?.complete || ['needs_confirmation','needs_replacement'].includes(item.state)) continue;
         started.current.add(item.id);
+        const fileTimeout = AbortSignal.timeout(180000);
+        const signal = AbortSignal.any([batchSignal, fileTimeout]);
         const found = new Set<string>();
         const replacement: Draft = {};
         const pages = new Map<number, string>();
-        const checkWithGroq = groqAvailable &&
-          !['passport_bio','company_registration'].includes(item.documentType);
+        const checkWithGroq = groqAvailable;
         let analysisNote = 'Local scan · ';
         const report = (message: string, complete = false) =>
           setReports((prev) => ({ ...prev, [item.id]: { keys: [...found], message, complete } }));
-        if (['selfie', 'broker_requested'].includes(item.documentType)) {
+        if (['selfie'].includes(item.documentType)) {
           report('Requires staff review. No automated identity check.', true);
           continue;
         }
@@ -323,13 +325,13 @@ export function DocumentCollectionDialog({
         };
         mark(item, 'running', 0);
         update('Checking file…');
-        const timer = setTimeout(() => ctl.abort(), 120000);
         try {
           await Promise.race([
             scanFile(item.file, item.documentType, signal, update, (fields) => {
               if (signal.aborted) return;
               for (const [key, c] of Object.entries(fields)) {
                 found.add(key);
+                c.documentId = item.documentId ?? undefined;
                 c.source += ' · ' + (item.documentId ?? item.id).slice(-6);
               }
               for (const [key, value] of Object.entries(fields)) {
@@ -340,6 +342,7 @@ export function DocumentCollectionDialog({
                       ...previous,
                       conflict: value.value,
                       alternativeSource: value.source,
+                      alternativeDocumentId: value.documentId,
                       alternativePage: value.page,
                       alternativeOriginal: value.original,
                     };
@@ -347,7 +350,7 @@ export function DocumentCollectionDialog({
               }
               report('Reading…');
             }, checkWithGroq ? page => {
-              if (item.documentType.startsWith('bank_') && page.pageNumber !== 1) return;
+
               if (page.text.length > (pages.get(page.pageNumber)?.length ?? 0))
                 pages.set(page.pageNumber, page.text);
             } : undefined),
@@ -367,7 +370,7 @@ export function DocumentCollectionDialog({
               const { suggestions } = await response.json() as {suggestions: Draft};
               for (const [key, candidate] of Object.entries(suggestions)) {
                 if (replacement[key]) continue;
-                replacement[key] = { ...candidate, source: candidate.source + ' · ' + (item.documentId ?? item.id).slice(-6) };
+                replacement[key] = { ...candidate, documentId: item.documentId ?? undefined, source: candidate.source + ' · ' + (item.documentId ?? item.id).slice(-6) };
                 found.add(key);
               }
               analysisNote = 'Groq and local scan · ';
@@ -381,11 +384,13 @@ export function DocumentCollectionDialog({
             update('Processing with CDS guidelines…');
             mark(item, 'completed', 0);
             const existingSources = evidenceSources(intake.draft, item.documentType);
-            if (existingSources.length) intake.replaceEvidence(replacement, existingSources);
-            else intake.add(replacement);
+            results.push({incoming:replacement,sources:existingSources});
             setQueue((prev) =>
               prev.map(row => row.id === item.id && row.documentId ? { ...row, replacementFor: undefined } : row),
             );
+          }
+          if(!found.size&&item.replacementFor){
+            results.push({incoming:{},sources:evidenceSources(intake.draft,item.documentType)});
           }
           if (found.size) success = true;
           else failed = true;
@@ -407,26 +412,26 @@ export function DocumentCollectionDialog({
             found.size > 0,
           );
         } catch {
+          if(item.replacementFor&&item.documentId)results.push({incoming:{},sources:evidenceSources(intake.draft,item.documentType)});
           failed = true;
           mark(item, signal.aborted ? 'cancelled' : 'failed', 0);
           mark(item, signal.aborted ? 'cancelled' : 'failed', 1);
           report(
-            signal.aborted
+            fileTimeout.aborted ? 'This file took too long to read. Retry the scan or replace it with a clearer copy.' : signal.aborted
               ? item.replacementFor
-                ? 'Scan stopped. The earlier document is still available.'
+                ? 'Scan stopped. Retry the saved replacement before confirming affected answers.'
                 : 'Scan stopped. Review any partial results.'
               : 'Cannot read file. Try an unlocked PDF (up to 10 pages) or a clearer photo.',
           );
-        } finally {
-          clearTimeout(timer);
         }
       }
     } finally {
-      if (signal.aborted)
+      if (batchSignal.aborted)
         setSteps((prev) =>
           prev.map((s) => (s.status === 'pending' ? { ...s, status: 'cancelled' } : s)),
         );
-      if (success && !failed && !signal.aborted) finish('Scan complete. ' + outcomes.join(' • ') + '.');
+      intake.applyScanBatch(results);
+      if (success && !failed && !batchSignal.aborted) finish('Scan complete. ' + outcomes.join(' • ') + '.');
       else
         try {
           sessionStorage.removeItem(marker);
@@ -772,7 +777,7 @@ export function DocumentCollectionDialog({
                       : 'ready_for_extraction',
                 message: completeData.duplicateDetected
                   ? 'Duplicate detected within your application — reusing safely.'
-                  : doc.rejectionReason || completeData.message || 'Ready for Phase 11 extraction.',
+                  : doc.rejectionReason || completeData.message || 'Ready to scan.',
               }
             : q,
         ),
@@ -800,7 +805,7 @@ export function DocumentCollectionDialog({
   useEffect(() => {
     if (!open || !batch.ready || intake.status !== 'Saved' || running.current || reviewPending || cameraOpen) return;
     const pending = queue.filter(row => row.preliminary?.ok && !started.current.has(row.id) &&
-      !reports[row.id]?.complete && !['selfie','broker_requested'].includes(row.documentType) &&
+      !reports[row.id]?.complete && !['selfie'].includes(row.documentType) &&
       (row.state === 'ready_for_extraction' || row.state === 'blocked_gate'));
     if (!pending.length) {
       if (queue.some(row => row.documentType === 'selfie' && row.state === 'ready_for_extraction' && !started.current.has(row.id))) {
@@ -1054,12 +1059,12 @@ export function DocumentCollectionDialog({
                         !queue.some(
                           (i) =>
                             !reports[i.id]?.complete &&
-                            !['selfie', 'broker_requested'].includes(i.documentType),
+                            !['selfie'].includes(i.documentType),
                         )
                       }
                       onClick={() => void analyze(queue)}
                     >
-                      Scan all documents
+                      Submit &amp; Analyze
                     </Button>
                     <span className="text-xs">
                       Draft only. This does not submit your CDS application.
@@ -1258,7 +1263,7 @@ export function DocumentCollectionDialog({
         if (!progress && !reviewPending) onOpenChange(v);
       }}
     >
-      <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+      <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain break-words p-4 sm:p-6">
         {content}
       </DialogContent>
     </Dialog>

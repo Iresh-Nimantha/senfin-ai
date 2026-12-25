@@ -12,14 +12,14 @@ test('saved preparation responds to completion and restart prompts without leaki
       assert.equal(table, 'senfin_applicant_drafts');
       return {
         select: (columns: string) => {
-          assert.equal(columns, 'payload');
+          assert.equal(columns, 'revision,payload');
           return {
             eq: (column: string, id: string) => {
               assert.equal(column, 'user_id');
               assert.equal(id, 'signed-in-user');
               return {
                 maybeSingle: async () => ({
-                  data: { payload: { full_legal_name: candidate('Synthetic Private Name') } },
+                  data: { revision: 5, payload: { full_legal_name: candidate('Synthetic Private Name') } },
                 }),
               };
             },
@@ -29,6 +29,7 @@ test('saved preparation responds to completion and restart prompts without leaki
     },
   } as unknown as SupabaseClient;
   const state = await loadPreparationProgress(client, 'signed-in-user');
+  assert.equal(state.revision,5);
   for (const prompt of [
     'My application was done',
     'I already completed my application',
@@ -48,6 +49,7 @@ test('saved preparation responds to completion and restart prompts without leaki
   );
   const complete = {
     status: 'loaded' as const,
+    revision: 6,
     progress: {
       readyForReview: true,
       category: 'resident_individual',

@@ -1,3 +1,4 @@
+import { AgentActivity } from './AgentActivity';
 import { optionalAnswer, omitSource } from '../lib/onboarding/optional-answers';
 import { displayDate } from '../lib/onboarding/dates';
 import { cdsCategories } from '../lib/onboarding/cds-application-categories';
@@ -108,6 +109,8 @@ function Details({
                 original: item?.source === 'Your answer' ? v : item?.original || v,
                 source: item?.page ? item.source : 'Your answer',
                 page: item?.page,
+                documentId: item?.documentId,
+                alternativeDocumentId: item?.alternativeDocumentId,
                 confidence: item?.confidence,
                 previousValue: item?.previousValue,
                 previousSource: item?.previousSource,
@@ -133,6 +136,7 @@ function Details({
                 supersededEvidence: undefined,
                 conflict: undefined,
                 alternativeSource: undefined,
+                alternativeDocumentId: undefined,
                 alternativePage: undefined,
                 alternativeConfidence: undefined,
                 alternativeOriginal: undefined,
@@ -244,6 +248,7 @@ function Details({
                         [f.key]: {
                           ...candidate(item.conflict!, item.alternativeSource),
                           page: item.alternativePage,
+                          documentId: item.alternativeDocumentId,
                           original: item.alternativeOriginal ?? item.conflict!,
                           confidence: item.alternativeConfidence,
                         },
@@ -509,7 +514,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
           {next.issue && <p role="alert">{next.issue}</p>}
           {guidance && <p role="status">{guidance.tip}</p>}
           {applicationId && <Button variant="outline" size="sm" disabled={checking || status !== 'Saved'} onClick={askForHelp}>{checking ? 'Checking…' : 'Ask AI for help'}</Button>}
-          <Details language="en" keys={[next.key]} question key={next.key} />
+          <div data-question={next.key}><Details language="en" keys={[next.key]} question key={next.key} /></div>
         </div>
       )}
       <p className="text-xs text-muted-foreground">Optional details · {suggestions} suggested from your answers. Confirm a value, edit it or leave it out. Omitted details are excluded from the application.</p>
@@ -530,7 +535,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
             {rows.map((r) => {
               const option = options.get(r.key);
               return (
-              <div key={r.key} className="mt-3 border-t pt-2">
+              <div key={r.key} data-field={r.key} className="mt-3 border-t pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 break-words">
                     <p className="text-xs text-muted-foreground">{r.label}{!r.needed && ' · Optional'}</p>
@@ -637,7 +642,7 @@ export function IntakePanel({
     offer,
     change,
     offerChange,
-    confirmChange,
+    confirmChange, operation, notice: mutationNotice,
     status,
   } = useIntake();
   const reducedMotion = useReducedMotion();
@@ -650,8 +655,7 @@ export function IntakePanel({
   const hasProposal = Boolean(change) || Object.keys(proposal).length > 0;
   const complete = state.answersComplete && status === 'Saved';
   useEffect(() => {
-    if (complete && (['Next', 'Review', 'Readiness'].includes(view) || view.startsWith('Question:')))
-      show('Complete');
+    if (complete && ['Next','Review','Readiness'].includes(view)) show('Application');
   }, [complete, view, show]);
   useEffect(() => {
     if ((view && !view.startsWith('Question:')) || hasProposal) heading.current?.focus();
@@ -738,8 +742,11 @@ export function IntakePanel({
           {scanReady} Check the English fields and confirm each suggestion.
         </p>
       )}
+      {operation && <AgentActivity steps={[{label:operation,status:'running'}]} />}
+      {mutationNotice && <p role="status">{mutationNotice}</p>}
       {change ? (
         <div className="mt-4 space-y-3 text-sm">
+          {[change,...change.others??[]].map(change=><div key={change.key}>
           <p className="font-semibold">{change.label}</p>
           <p>Check the proposed value, then choose Confirm and save or type CONFIRM in chat.</p>
           <p className="break-words">Current · {change.key === 'dividend_bank_account' && change.before?.value ? '•••• ' + change.before.value.slice(-4) : change.key === 'date_of_birth' && change.before?.value ? displayDate(change.before.value) : change.before?.value || 'Blank'}</p>
@@ -751,6 +758,7 @@ export function IntakePanel({
               reopens related name checks. Your original evidence stays unchanged.
             </p>
           )}
+          </div>)}
           {status !== 'Saved' && <DraftStatus />}
           <Button
             disabled={status !== 'Saved'}
@@ -1012,7 +1020,7 @@ export function IntakePanel({
                 (() => {
                   const selected =
                     state.list.find(
-                      (field) => 'Question:' + field.key === view && field.status !== 'Confirmed',
+                      (field) => 'Question:' + field.key === view,
                     ) ?? state.next;
                   return selected ? (
                     <Details

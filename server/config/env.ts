@@ -106,8 +106,9 @@ export function getServerConfig(): ServerConfig {
   const liveOnboardingEnabled = process.env.ENABLE_LIVE_ONBOARDING === 'true';
   const documentUploadsEnabled = process.env.ENABLE_DOCUMENT_UPLOADS === 'true' &&
     (process.env.VERCEL !== '1' || !!process.env.DOCUMENT_JOB_SIGNING_SECRET?.trim());
-  const groqVisionApproved = process.env.GROQ_VISION_APPROVED === 'true' && !!process.env.GROQ_VISION_MODEL?.trim();
-  const documentExternalAiEnabled = process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true';
+  const documentExternalAiEnabled = process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true' &&
+    process.env.DOCUMENT_EXTERNAL_AI_APPROVED === 'true';
+  const groqVisionApproved = documentExternalAiEnabled && process.env.GROQ_VISION_APPROVED === 'true' && !!process.env.GROQ_VISION_MODEL?.trim();
   const extractionPipelineEnabled = process.env.ENABLE_EXTRACTION_PIPELINE === 'true';
   const rawVisionModel = (process.env.GROQ_VISION_MODEL || '').trim();
   const groqVisionModel =

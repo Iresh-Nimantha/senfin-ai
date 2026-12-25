@@ -100,13 +100,15 @@ export function prepareDraftChange(text: string, draft: Draft): DraftChange | nu
 
 export function applyDraftChange(draft: Draft, change: DraftChange): Draft | null {
   const current = draft[change.key];
-  if (JSON.stringify(current) !== JSON.stringify(change.before)) return null;
+  if (current !== change.before && JSON.stringify(current) !== JSON.stringify(change.before)) return null;
   if (change.remove) return mergeDraft(draft, {[change.key]: {...candidate(''), rejected:true}},true);
   const replacement = {
     ...candidate(change.value, 'Confirmed chat correction'),
     original: current?.original ?? change.value,
     previousValue: current?.value,
-    previousSource: current?.source,
+    previousSource: current?.page ? current.source : current?.previousSource ?? current?.source,
+    page: current?.page,
+    documentId: current?.documentId,
     confirmed: true,
     confirmedAt: new Date().toISOString(),
   };
@@ -119,12 +121,17 @@ export function reconcileReplacement(
   replacedSources: string[],
 ): Draft {
   const reviewed = { ...previous };
+  // A different account number requires reconfirming its routing and ownership.
+  const account = previous.dividend_bank_account;
+  const changedAccount = account && replacedSources.includes(account.source) &&
+    account.value !== incoming.dividend_bank_account?.value;
   for (const [key, current] of Object.entries(previous)) {
     if (current.alternativeSource && replacedSources.includes(current.alternativeSource)) {
       reviewed[key] = {
         ...current,
         conflict: undefined,
         alternativeSource: undefined,
+        alternativeDocumentId: undefined,
         alternativePage: undefined,
         alternativeOriginal: undefined,
         alternativeConfidence: undefined,
@@ -143,9 +150,12 @@ export function reconcileReplacement(
       supersededEvidence: !next,
     };
     if (next?.value === current.value) {
+      const keep = !current.supersededEvidence && !next.conflict && !(changedAccount && /^(bank_|branch_code|account_)/.test(key));
       reviewed[key] = {
         ...reviewed[key],
         ...next,
+        confirmed: keep && current.confirmed,
+        confirmedAt: keep ? current.confirmedAt : undefined,
         original: current.original,
         previousSource: current.source,
         supersededEvidence: false,

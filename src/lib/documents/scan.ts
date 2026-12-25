@@ -1,3 +1,5 @@
+import {extractionKeys,universalFields} from './universal';
+import {normalizeField} from '../onboarding/application-tools';
 import { applicationDate } from '../onboarding/dates';
 import { bankHeader, recognizedLabels } from './observed-fields';
 import { pdfRows } from './pdf-rows';
@@ -9,6 +11,8 @@ export interface Candidate {
   value: string;
   original: string;
   source: string;
+  documentId?: string;
+  alternativeDocumentId?: string;
   page?: number;
   confidence?: number;
   confirmed?: boolean;
@@ -45,12 +49,17 @@ const keys: Record<string, string> = {
 export function extractPage(type: string, text: string, page: number, confidence?: number): Draft {
   text = text.normalize('NFC').replaceAll('：', ':');
   const isBank = ['bank_proof', 'bank_statement', 'bank_passbook', 'bank_confirmation'].includes(type);
-  if (isBank) text = bankHeader(text);
+  if (isBank) text = bankHeader(text,page);
   const result = runDeterministicTextExtraction({
     documentType: type,
     pages: [{ pageNumber: page, text }],
   });
   const draft = mapFields(type, result.fields, page, confidence);
+  const universal=universalFields(type,text,page,confidence);
+  for(const [key,value] of Object.entries(universal)){
+    if(key==='nic_number' && !draft.nic_number && (value.conflict || /^(nic_front|nic_back)$/.test(type)))continue;
+    if(!draft[key]||value.conflict)draft[key]=value;
+  }
   for (const field of recognizedLabels(type, text)) {
     draft[field.key] = {
       original: field.original,
@@ -60,6 +69,7 @@ export function extractPage(type: string, text: string, page: number, confidence
       confidence,
     };
   }
+  if(type.startsWith('bank_') && draft.account_holder_name && !draft.full_legal_name && /^[A-Za-z]{2,}(?: [A-Za-z]{2,})+$/.test(draft.account_holder_name.value) && !/^(mr|mrs|ms|miss|dr) /i.test(draft.account_holder_name.value)) draft.full_legal_name={...draft.account_holder_name,source:type+' · Holder suggestion'};
   const observedName = draft.legal_name_en ?? draft.legal_name_si ?? draft.legal_name_ta;
   if (
     (draft.legal_name_en || !draft.full_legal_name) &&
@@ -78,7 +88,11 @@ function mapFields(type: string, fields: {fieldKey: string; value: unknown}[], p
   const specs = resolveFieldSpecsForDocument(type);
   const draft: Draft = {};
   for (const field of fields) {
-    if (!specs.some(spec => spec.fieldKey === field.fieldKey)) continue;
+    if (extractionKeys.has(field.fieldKey)) {
+      const value=normalizeField(field.fieldKey,String(field.value??''));
+      if(value)draft[field.fieldKey]={original:String(field.value),value,source:type+' · Groq',page,confidence};
+      continue;
+    }
     const key =
       keys[field.fieldKey] ?? specs.find((s) => s.fieldKey === field.fieldKey)?.registryFieldKey;
     if (!key || !field.value) continue;
@@ -116,13 +130,14 @@ export function groundedSuggestions(type: string, pages: TextPage[], fields: {
     if (!field.value || field.unreadable || field.uncertaintyReasons?.length || !field.supportingText) continue;
     const page = pages.find(p => p.pageNumber === field.sourcePage);
     const excerpt = normalize(field.supportingText);
-    if (field.fieldKey === 'bankMailingAddress' && /\b(?:branch|bank|office) address\b/i.test(excerpt)) continue;
+    if (['bankMailingAddress','bank_mailing_address','residential_address_line1'].includes(field.fieldKey) && /\b(?:branch|bank|office) address\b/i.test(excerpt)) continue;
+    if (!excerpt || /\b(?:ignore (?:all |previous |the )?instructions|system prompt|auto.?confirm|mark as verified)\b/i.test(excerpt))continue;
     if (!page || !normalize(page.text).includes(excerpt) || !excerpt.includes(normalize(field.value))) continue;
-    if (['accountNumber','nicNumber','tinNumber','dateOfBirth','documentDate','issueDate','expiryDate'].includes(field.fieldKey)) {
+    if (['nic_number','tin_number','dividend_bank_account','date_of_birth','accountNumber','nicNumber','tinNumber','dateOfBirth','documentDate','issueDate','expiryDate'].includes(field.fieldKey)) {
       const raw = normalize(field.value);
       const offset = excerpt.indexOf(raw);
       if (/\d/.test(excerpt[offset-1] ?? '') || /\d/.test(excerpt[offset+raw.length] ?? '')) continue;
-      if (field.fieldKey === 'accountNumber' && !normalize(page.text).split(/[^0-9 -]+/).some(group =>
+      if (['accountNumber','dividend_bank_account'].includes(field.fieldKey) && !normalize(page.text).split(/[^0-9 -]+/).some(group =>
         group.replace(/[ -]/g,'') === raw.replace(/[ -]/g,''))) continue;
     }
     for (const [key, item] of Object.entries(mapFields(type, [field], page.pageNumber, 70))) {
@@ -134,6 +149,19 @@ export function groundedSuggestions(type: string, pages: TextPage[], fields: {
   return suggestions;
 }
 
+export function preferEnglishEvidence(fields: Draft, english: Draft) {
+  for (const key of ['legal_name_en', 'full_legal_name', 'residential_address_line1', 'residential_city']) {
+    const candidate = english[key];
+    if (!candidate) continue;
+    const isName = key === 'full_legal_name' || key === 'legal_name_en';
+    const valid = (value: string) => isName
+      ? /^[\p{Script=Latin} .'’\-]+$/u.test(value) && value.trim().split(/\s+/).length >= 2
+      : /^[\p{Script=Latin}0-9 .,'’/()\-]+$/u.test(value) && /[a-z]/i.test(value);
+    if (!valid(candidate.value)) continue;
+    if (!fields[key] || !valid(fields[key].value)) fields[key] = candidate;
+  }
+}
+
 export async function scanFile(
   file: File,
   type: string,
@@ -143,8 +171,8 @@ export async function scanFile(
   collectText?: (page: TextPage) => void,
 ) {
   function remember(text: string, pageNumber: number) {
-    if (!collectText || (type.startsWith('bank_') && pageNumber !== 1)) return;
-    const visible = type.startsWith('bank_') ? bankHeader(text) : text;
+    if (!collectText) return;
+    const visible = type.startsWith('bank_') ? bankHeader(text,pageNumber) : text;
     if (visible.trim()) collectText({pageNumber, text: visible.slice(0, 4000)});
   }
   const signature = Array.from(new Uint8Array(await file.slice(0, 12).arrayBuffer()))
@@ -167,7 +195,7 @@ export async function scanFile(
         corePath: '/ocr/tesseract-core-lstm.wasm.js',
         langPath: '/ocr',
         workerBlobURL: false,
-        cacheMethod: 'none',
+        cacheMethod: 'write', // Cache language models only, never application documents.
         logger: (event) => {
           if (event.status === 'recognizing text')
             progress('Reading page ' + page + ' · ' + Math.round(event.progress * 100) + '%');
@@ -209,23 +237,7 @@ export async function scanFile(
       await worker.reinitialize('eng');
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
       const english = await read(canvas);
-      // Keep the first pass's identifiers and dates. Use the focused pass for missing English text.
-      for (const key of [
-        'legal_name_en',
-        'full_legal_name',
-        'residential_address_line1',
-        'residential_city',
-      ]) {
-        if (
-          english[key] &&
-          (!fields[key] ||
-            (key === 'full_legal_name' && english.legal_name_en) ||
-            (key === 'residential_address_line1' &&
-              !/^[\p{Script=Latin}0-9 .,'’/\-]+$/u.test(fields[key].value)))
-        ) {
-          fields[key] = english[key];
-        }
-      }
+      preferEnglishEvidence(fields, english);
     }
     receive(fields);
   }
@@ -256,7 +268,7 @@ export async function scanFile(
         signal.throwIfAborted();
         progress('Reading PDF page ' + i + ' of ' + doc.numPages);
         const page = await doc.getPage(i);
-        if (i > 1 && type.startsWith('bank_')) break;
+        // Continue across pages, excluding transaction rows from external processing.
         const content = await page.getTextContent();
         const text = pdfRows(content.items);
         remember(text, i);

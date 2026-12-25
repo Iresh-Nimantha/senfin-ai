@@ -1,3 +1,4 @@
+import {areaCandidates,localArea} from './geography';
 import { normalizeSriLankanAddress } from '../../../server/reconciliation/address-normalizer';
 import { compareAccountHolderName } from '../../../server/reconciliation/account-holder-matcher';
 import { localizedStatus, rejectUnsafeContext, classifyGaps } from './conversation';
@@ -24,7 +25,7 @@ const supplementary: Record<string, string> = {
   employment:
     'employment_sector designation employer_location employer_address office_contact nature_of_business business_details other_business',
   financial: 'expected_annual_investment source_of_wealth',
-  investment: 'investment_objective investment_purpose investment_experience investment_horizon',
+  investment: 'investment_objective investment_strategy investment_purpose investment_experience investment_horizon',
   tax_tin: 'tin_available taxpayer_name foreign_tax_id',
   compliance:
     'fatca_crs_obligations tax_residence dual_citizenship foreign_residency fatca_us_person pep_family_associate pep_close_associate pep_relationship',
@@ -247,6 +248,7 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
           ...old,
           conflict: c.value,
           alternativeSource: c.source,
+          ...(c.documentId ? {alternativeDocumentId: c.documentId} : {}),
           ...(c.page
             ? {
                 alternativePage: c.page,
@@ -258,6 +260,9 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
     } else if (replace || !old?.rejected) next[key] = { ...c, updated: new Date().toISOString() };
   }
   for (const [key, c] of Object.entries(incoming)) merge(key, c, edit);
+  if (incoming.employer_name?.value && !next.employment_status?.value && !next.employment_status?.rejected)
+    merge('employment_status',candidate('employed','Suggested from employer_name'));
+  if(incoming.employer_name?.rejected && next.employment_status?.source==='Suggested from employer_name' && !next.employment_status.confirmed)delete next.employment_status;
   const priorCategory = previous.applicant_category?.value;
   if (priorCategory && incoming.applicant_category && priorCategory !== next.applicant_category?.value) {
     for (const key of ['full_legal_name', 'bank_name', 'bank_branch', 'bank_code', 'branch_code',
@@ -274,6 +279,7 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
   }
   // A changed parent invalidates earlier confirmations, even when the child later becomes visible again.
   const children: Record<string, string[]> = {
+    residential_city: ['district','province','residential_postal_code'],
     occupation: ['designation'],
     investment_objective: ['investment_purpose', 'investment_horizon'],
     employment_status: [
@@ -310,13 +316,13 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
     ],
     full_legal_name: ['name_with_initials', 'surname', 'first_name', 'initials', 'middle_names', 'names_denoted_by_initials'],
     nic_number: ['date_of_birth','gender','matches_nic_address'],
-    residential_address_line1:['street','country','matches_nic_address','building_number','residential_postal_code','correspondence_same_as_residential'],
+    residential_address_line1:['residential_city','street','country','matches_nic_address','building_number','residential_postal_code','correspondence_same_as_residential'],
   };
   for (const [parent, dependents] of Object.entries(children)) {
     if (!incoming[parent] || previous[parent]?.value === next[parent].value) continue;
     for (const key of dependents) {
       const child = next[key];
-      if (child?.source === 'Suggested from ' + parent && !incoming[key]) {
+      if (child?.source === 'Suggested from ' + parent && !child.confirmed && !incoming[key]) {
         delete next[key];
         continue;
       }
@@ -340,6 +346,7 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
     const { streetNumber, postalCode } = normalizeSriLankanAddress(address);
     const source = 'Residential address';
     const safeParts = {
+      residential_city: address.includes(',') && !next.residential_address_line1.conflict ? localArea(address)?.town : undefined,
       building_number: streetNumber,
       residential_postal_code: postalCode && /[, ]\d{5}$/.test(address) && streetNumber !== postalCode ? postalCode : null,
     };
@@ -365,6 +372,8 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
         merge('gender',candidate(nic.encodedGender,source));
       }
     } else {
+      // Keep multilingual NIC evidence for review without inventing English name parts.
+      if (!englishAnswer(raw) || !/^[\p{Script=Latin} .'’\-]+$/u.test(raw)) continue;
       const n = parseSriLankanName(raw);
       if (n.suggestedSurname) merge('surname', candidate(n.suggestedSurname, source));
       if (n.suggestedNameWithInitials)
@@ -442,6 +451,8 @@ export function inspectDraft(draft: Draft) {
   const values = Object.fromEntries(Object.entries(draft).map(([k, c]) => [k, c.value]));
   const nic = decodeSriLankanNic(values.nic_number, { expectedDateOfBirth: values.date_of_birth });
   const notices: string[] = [];
+  if(values.residential_city && areaCandidates(values.residential_city,values.residential_postal_code,values.district).length>1)
+    notices.push('More than one locality matches this town. Confirm the district or postal code.');
   if (nic.ok && nic.dobCrossCheck === 'mismatch')
     notices.push('Birth date differs from the NIC encoding. Check both before continuing.');
   if (nic.ok && !nic.isAdult18Plus) notices.push('Ask the broker to check age eligibility.');

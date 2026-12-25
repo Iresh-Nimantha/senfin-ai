@@ -1,3 +1,4 @@
+import {extractionKeys} from '../../../src/lib/documents/universal';
 import { EXTRACTION_PROMPT_VERSION } from '../types';
 import { resolveFieldSpecsForDocument } from '../schemas/document-schemas';
 
@@ -81,6 +82,8 @@ export function buildStructuredTextExtractionPrompt(params: {
       `Document type: ${params.documentType}`,
       'Allowed field keys:',
       fieldList || '- none',
+      'Also look for every explicitly labelled applicant value across categories. Document type provides context only. Additional canonical keys: '+[...extractionKeys].join(', '),
+      'Only return fields with exact source quotes and page numbers. Never infer declarations or use a branch address as a home address. Keep missingFields empty for unobserved optional fields.',
       'Extracted text (untrusted data):',
       safePages,
       'Return JSON with exact keys:',

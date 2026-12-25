@@ -1,12 +1,11 @@
 import { birthQuestion } from './lib/onboarding/dates';
 import { privacyIntent } from './lib/privacy';
-import { prepareDraftChange } from './lib/onboarding/draft-edits';
+import { identifyApplicationFields } from './lib/onboarding/application-tools';
 import { reviewIntent, savedDetailsSection } from './lib/onboarding/conversation';
 import {privateChatValue} from './lib/onboarding/private-chat';
 import { CustomerInbox, useCustomerInbox } from './components/CustomerInbox';
 import { IntakeProvider,useIntake } from './contexts/Intake';
 import { IntakePanel } from './components/IntakePanel';
-import { understand } from './lib/onboarding/intake';
 import { ChatTask } from '@/src/components/chat/ChatTask';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -26,21 +25,6 @@ import { TooltipProvider } from '@/src/components/ui/tooltip';
 const DocumentCollectionDialog = lazy(() =>
   import('@/src/components/documents/DocumentCollectionDialog').then((m) => ({
     default: m.DocumentCollectionDialog,
-  })),
-);
-const QuestionnaireDialog = lazy(() =>
-  import('@/src/components/questionnaire/QuestionnaireDialog').then((m) => ({
-    default: m.QuestionnaireDialog,
-  })),
-);
-const ReadinessDialog = lazy(() =>
-  import('@/src/components/validation/ReadinessDialog').then((m) => ({
-    default: m.ReadinessDialog,
-  })),
-);
-const FinalReviewDialog = lazy(() =>
-  import('@/src/components/submission/FinalReviewDialog').then((m) => ({
-    default: m.FinalReviewDialog,
   })),
 );
 const CorrectionsDialog = lazy(() =>
@@ -152,9 +136,6 @@ function SenfinAssistantWorkspace() {
 
   const [systemReadinessOpen, setSystemReadinessOpen] = useState(false);
   const [attachmentDialogOpen, setAttachmentDialogOpen] = useState(false);
-  const [questionnaireOpen, setQuestionnaireOpen] = useState(false);
-  const [readinessOpen, setReadinessOpen] = useState(false);
-  const [finalReviewOpen, setFinalReviewOpen] = useState(false);
   const [messagesDialogOpen, setMessagesDialogOpen] = useState(false);
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
   const [documentUploadsEnabled, setDocumentUploadsEnabled] = useState(false);
@@ -220,6 +201,7 @@ function SenfinAssistantWorkspace() {
       percentage: result.workflow.progress.percentage, stages: result.workflow.progress.stages,
     });
     setOnboardingState(prev => activateOnboardingState(prev));
+    await intake.refresh();
     void auth.refreshAuthState();
   }
   useEffect(()=>{
@@ -541,12 +523,11 @@ function SenfinAssistantWorkspace() {
         setComposerValue('');
         return;
       }
-      if (auth.authenticated && intake.ready && /^(?:please )?(?:delete|clear|remove|forget) my /i.test(prompt)) {
-        const removal = prepareDraftChange(prompt, intake.draft);
-        if (removal?.remove) {
-          intake.offer({});
-          intake.offerChange(removal);
+      if (auth.authenticated && auth.profile?.emailVerified) {
+        const plan=identifyApplicationFields(prompt,intake.draft);
+        if(plan.changes.length || plan.focus || /^(?:change|edit|correct) (?:the )?(?:first|second|third|\d) answer/i.test(prompt)){
           setComposerValue('');
+          await intake.prepare(prompt);
           return;
         }
       }
@@ -568,9 +549,9 @@ function SenfinAssistantWorkspace() {
       }
       if (auth.authenticated && auth.profile?.emailVerified && intake.ready) {
         if(/^(?:please |can you )?(?:fill(?: in| out)?|complete|prepare|generate|show|open|review) (?:my |the )?(?:cds )?(?:application|form)(?: for me)?[.!?]*$/i.test(prompt)){
-          intake.offer({}); intake.offerChange(null); intake.show('Application');setComposerValue('');return;
+          intake.offer({}); intake.offerChange(null); await intake.refresh();intake.show('Application');setComposerValue('');return;
         }
-        if(intake.change && /^confirm[.!]?$/i.test(prompt)){
+        if(intake.change && /^(?:confirm|තහවුරු කරන්න|உறுதிப்படுத்து|thahawuru karanna)[.!]?$/i.test(prompt)){
           if(intake.confirmChange()){intake.show('Review');setComposerValue('')}
           return;
         }
@@ -578,13 +559,8 @@ function SenfinAssistantWorkspace() {
         if (lookup) {
           intake.offer({});
           intake.offerChange(null);
+          await intake.refresh();
           intake.show(/occupation|employer|job title|designation|role|employment status/i.test(prompt) ? 'employment' : 'Review');
-          setComposerValue('');
-          return;
-        }
-        const change = prepareDraftChange(prompt, intake.draft);
-        if (change) {
-          intake.offerChange(change);
           setComposerValue('');
           return;
         }
@@ -616,6 +592,7 @@ function SenfinAssistantWorkspace() {
           setAttachmentDialogOpen(false);
           intake.offer({});
           intake.offerChange(null);
+          await intake.refresh();
           intake.show(section);
         }
         setComposerValue('');
@@ -635,11 +612,6 @@ function SenfinAssistantWorkspace() {
         if (/^(?:open|start|apply for) (?:a |my )?(?:cds account|cds application|registration)[.!]?$/i.test(prompt)) {
           intake.show(Object.values(intake.draft).some(field=>field.value && !field.rejected) || workflowBarData?.applicationId ? 'Application' : 'Prepare');
           setComposerValue('');
-          return;
-        }
-        const found = understand(prompt, intake.draft);
-        if (Object.keys(found).length) {
-          intake.offer(found);
           return;
         }
         const mode = reviewIntent(prompt);
@@ -815,7 +787,8 @@ function SenfinAssistantWorkspace() {
 
         const handleSseChunk = (eventType: string, rawData: string) => {
           const data = JSON.parse(rawData) as Record<string, unknown>;
-          if (eventType === 'meta') {
+          if (eventType === 'application.updated') { void intake.refresh(); }
+          else if (eventType === 'meta') {
             patchAssistant((msg) => ({
               ...msg,
               taskIntent: typeof data.intentV2 === 'string' ? data.intentV2 : undefined,
@@ -1252,10 +1225,7 @@ function SenfinAssistantWorkspace() {
                     {kind === 'documents' ? (
                       <button className="rounded-xl bg-primary px-4 py-2 text-primary-foreground" onClick={()=>setAttachmentDialogOpen(true)}>Add documents</button>
                     ) : (
-                      <QuestionnaireDialog inline open onOpenChange={setQuestionnaireOpen}
-                        language="en" authenticated={auth.authenticated}
-                        emailVerified={Boolean(auth.profile?.emailVerified)} applicationId={workflowBarData?.applicationId ?? null}
-                        onOpenSignIn={() => setAuthDialogOpen(true)} />
+                      <button onClick={()=>auth.authenticated?intake.show('Application'):setAuthDialogOpen(true)}>Review application</button>
                     )}
                   </Suspense>
                 )}
@@ -1314,7 +1284,7 @@ function SenfinAssistantWorkspace() {
             />
           )}
           <IntakePanel applicationId={applicationId} live={documentUploadsEnabled}
-            brokerStatus={inbox.status} onSubmitted={inbox.reload} onMessages={() => setMessagesDialogOpen(true)}
+            brokerStatus={inbox.status} onSubmitted={()=>{inbox.reload();void intake.refresh()}} onMessages={() => setMessagesDialogOpen(true)}
             startApplication={startApplication} language={language} onAccepted={() => setComposerValue('')} documents={() => setAttachmentDialogOpen(true)}
           />
         </main>
@@ -1333,7 +1303,7 @@ function SenfinAssistantWorkspace() {
         {privacyNotice&&<p className="mx-auto max-w-lg px-3 text-sm" role="alert">Message held. Use the private CDS draft for identifiers, or the verification form for codes. <button className="underline" onClick={()=>{setComposerValue('');setPrivacyNotice(false);}}>Clear</button></p>}
         <MessageComposer
           value={composerValue}
-          onChange={v=>{setPrivacyNotice(false);intake.offer({});if(!'confirm'.startsWith(v.trim().toLowerCase()))intake.offerChange(null);setComposerValue(v);}}
+          onChange={v=>{setPrivacyNotice(false);intake.offer({});setComposerValue(v);}}
           onSubmit={() => void sendPrompt(composerValue)}
           onStop={stopActiveStreaming}
           onAttachmentBlocked={() => setAttachmentDialogOpen(true)}
@@ -1391,60 +1361,6 @@ function SenfinAssistantWorkspace() {
             }}
           />
         ) : null}
-
-        {questionnaireOpen && (
-          <QuestionnaireDialog
-            open={questionnaireOpen}
-            onOpenChange={setQuestionnaireOpen}
-            language="en"
-            authenticated={auth.authenticated}
-            emailVerified={Boolean(auth.profile?.emailVerified)}
-            applicationId={workflowBarData?.applicationId ?? null}
-            onOpenSignIn={() => {
-              setQuestionnaireOpen(false);
-              setAuthDialogOpen(true);
-            }}
-          />
-        )}
-
-        {readinessOpen && (
-          <ReadinessDialog
-            open={readinessOpen}
-            onOpenChange={setReadinessOpen}
-            language={language}
-            onLanguageChange={(nextLang) => {
-              setLanguage(nextLang);
-              if (auth.authenticated) {
-                void auth.updateProfile({ preferredLanguage: nextLang });
-              }
-            }}
-            authenticated={auth.authenticated}
-            applicationId={workflowBarData?.applicationId ?? null}
-            onOpenQuestionnaire={() => {
-              setReadinessOpen(false);
-              setQuestionnaireOpen(true);
-            }}
-            onOpenFinalReview={() => {
-              setReadinessOpen(false);
-              setFinalReviewOpen(true);
-            }}
-          />
-        )}
-
-        {finalReviewOpen && (
-          <FinalReviewDialog
-            open={finalReviewOpen}
-            onOpenChange={setFinalReviewOpen}
-            language={language}
-            onLanguageChange={(nextLang) => {
-              setLanguage(nextLang);
-              if (auth.authenticated) {
-                void auth.updateProfile({ preferredLanguage: nextLang });
-              }
-            }}
-            authenticated={auth.authenticated}
-          />
-        )}
 
         {messagesDialogOpen && (
           <CustomerInbox key={applicationId} application={applicationId} inbox={inbox}

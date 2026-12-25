@@ -1,3 +1,4 @@
+import {localArea} from './geography';
 import type { Draft } from '../documents/scan';
 import { candidate, englishAnswer } from './intake';
 import type { applicationForm } from './application';
@@ -15,8 +16,12 @@ export function optionalAnswer(row: Row, draft: Draft, email?: string | null) {
       englishAnswer(field.value) ? field.value.trim() : '';
   }
   const address = read('residential_address_line1');
+  const area = localArea(read('residential_city'),read('residential_postal_code'),read('district'));
   const objective = read('investment_objective');
   const source: Record<string, [string, string]> = {
+    residential_postal_code: ['residential_city', area?.postalCode ?? ''],
+    district: ['residential_city', area?.district ?? ''],
+    province: ['residential_city', area?.province ?? ''],
     designation: ['occupation', read('employment_status') === 'employed' ? read('occupation') : ''],
     occupation: ['nic_printed_occupation', read('nic_printed_occupation')],
     investment_purpose: ['investment_objective', objective],

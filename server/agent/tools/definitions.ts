@@ -1866,7 +1866,7 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
         data: {
           requestedDocumentType: requested,
           uploadedDocumentTypes: ctx.summary.uploadedDocumentTypes,
-          externalVisionEnabled: process.env.GROQ_VISION_APPROVED === 'true',
+          externalVisionEnabled: process.env.DOCUMENT_EXTERNAL_AI_APPROVED === 'true' && process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true' && process.env.GROQ_VISION_APPROVED === 'true',
           note: 'Uncertain classifications require explicit applicant confirmation and never declare legal authenticity.',
         },
       };
@@ -2064,7 +2064,7 @@ export const AGENT_TOOL_CATALOG: readonly AgentToolSpec[] = [
     execute: async () => ({
       status: 'ok',
       data: {
-        externalVisionApproved: process.env.GROQ_VISION_APPROVED === 'true' && process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true',
+        externalVisionApproved: process.env.DOCUMENT_EXTERNAL_AI_APPROVED === 'true' && process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true' && process.env.GROQ_VISION_APPROVED === 'true',
         localMultilingualOcrEnabled: true,
         supportedOcrLanguages: ['eng', 'sin', 'tam'],
       },
