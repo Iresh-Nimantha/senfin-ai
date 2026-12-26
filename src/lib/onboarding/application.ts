@@ -96,7 +96,9 @@ export function applicationForm(draft: Draft) {
       const accepted =
         f.status === 'Confirmed' && !item.rejected && !item.supersededEvidence && englishAnswer(value);
       const issue =
-        f.key === 'branch_code' && value && !/^\d{2,8}$/.test(value)
+        f.key === 'mobile_number' && value && !/^(?:\+94|0)7\d{8}$/.test(value.replace(/[ -]/g,''))
+          ? 'Enter a Sri Lankan mobile number starting with 07 or +947.'
+          : f.key === 'branch_code' && value && !/^\d{2,8}$/.test(value)
           ? 'Use the numeric branch code from your bank.'
           : value && !englishAnswer(value)
           ? 'Enter the English spelling shown on your documents.'
@@ -172,6 +174,8 @@ export function applicationForm(draft: Draft) {
     blockers.push('Check NIC format and use uppercase V or X.');
   if (details.fatca_crs_obligations === 'no' && details.fatca_us_person === 'Yes')
     blockers.push('Review your FATCA answers with staff.');
+  if (details.communication_method && !/^(?:e-?mail|post(?:al)?|sms|phone|mobile)$/i.test(details.communication_method))
+    blockers.push('Check the communication method. Use Email, Post, SMS or Phone.');
   if ([...required].some((key) => !rows.some((r) => r.key === key)))
     blockers.push('The account category needs staff review for a required field.');
   const ready = pending.length === 0 && !blockers.length;

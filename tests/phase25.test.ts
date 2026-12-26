@@ -12,6 +12,7 @@ import { privacyIntent } from '../src/lib/privacy';
 import type { Draft } from '../src/lib/documents/scan';
 import { extractPage } from '../src/lib/documents/scan';
 import { pdfRows } from '../src/lib/documents/pdf-rows';
+import { checkSubmission } from '../server/routes/submission-check';
 
 test('resident broker review exposes all mandatory questions and accepts account lengths supported by both forms and storage', () => {
   const draft = fixture();
@@ -222,6 +223,36 @@ function fixture(): Draft {
     Object.entries(raw).map(([key, v]) => [key, { ...candidate(v), confirmed: true }]),
   );
 }
+test('final review includes verified email and confirmed contact answers and expands matching correspondence', () => {
+  const draft = fixture();
+  draft.communication_method = { ...candidate('E-mail'), confirmed: true };
+  draft.mobile_number = { ...candidate('0771234567'), confirmed: true };
+  const result = checkSubmission(draft, 'test@example.com', null);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.details.email_address, 'test@example.com');
+  assert.equal(result.details.mobile_number, '0771234567');
+  assert.equal(result.details.verified_phone_number, undefined);
+  assert.equal(result.details.correspondence_address_line1, result.details.residential_address_line1);
+  assert.equal(result.details.correspondence_city, result.details.residential_city);
+  draft.correspondence_same_as_residential.value = 'different';
+  assert.ok(checkSubmission(draft, 'test@example.com', null).issues.length);
+  draft.correspondence_address_line1 = { ...candidate('55 Second Road'), confirmed: true };
+  draft.correspondence_city = { ...candidate('Galle'), confirmed: true };
+  assert.equal(checkSubmission(draft, 'test@example.com', null).details.correspondence_city, 'Galle');
+});
+
+test('missing and invalid fields block final review even with a verified email', () => {
+  const draft = fixture();
+  assert.ok(checkSubmission(draft, null, null).issues.length >= 3);
+  draft.communication_method = { ...candidate('Email'), confirmed: true };
+  assert.ok(checkSubmission(draft, 'test@example.com', null).issues.some(issue => issue.includes('mobile')));
+  assert.equal(checkSubmission(draft, 'test@example.com', '+94771234567').details.verified_phone_number, '+94771234567');
+  draft.mobile_number = { ...candidate('invalid'), confirmed: true };
+  assert.ok(checkSubmission(draft, 'test@example.com', null).issues.some(issue => issue.includes('07')));
+  draft.tin_available.value = 'Yes';
+  assert.ok(checkSubmission(draft, 'test@example.com', null).form.pending.some(row => row.key === 'tin_number'));
+});
+
 test('application uses English accepted values, never copies raw evidence, consent or rejected answers', () => {
   const draft = fixture();
   draft.legal_name_si = candidate('සිංහල');

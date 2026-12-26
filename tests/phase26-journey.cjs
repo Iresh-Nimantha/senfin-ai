@@ -43,6 +43,24 @@ const active=await docs();
 console.log('Slots',active.map(d=>d.documentType));
 assert.ok(active.every(d=>/^TEST-(251|26)-/.test(d.originalFilename)));
 const fullRun=process.env.FULL_STAGE_OCR==='1';
+if(process.env.CHECK_STAGE_REVIEW==='1'){
+ assert.equal(initial.payload.full_legal_name?.value,'Test Applicant');
+ assert.ok(!initial.ready && active.length===5);
+ const preview=await customer.request('/api/intake/review?application='+initial.applicationId);
+ assert.equal(preview.status,200);
+ const {data}=preview;
+ assert.ok(data.issues.length>0);
+ assert.equal(data.email,(await customer.db.auth.getUser()).data.user.email);
+ const result=await customer.request('/api/intake/review','POST',{
+   application:initial.applicationId,revision:data.revision,draftRevision:data.draftRevision,
+   documents:data.files.map(f=>f.id),consent:'senfin-review-v1'
+ });
+ assert.equal(result.status,422);
+ assert.deepEqual(result.data.issues,data.issues);
+ assert.equal((await customer.state()).revision,initial.revision);
+ console.log('Staging preflight verified email and blocked incomplete POST with',data.issues.length,'issues');
+ return;
+}
 if(fullRun){
  assert.ok(initial.editable && Object.keys(initial.payload).length===0);
  assert.equal(active.length,5);

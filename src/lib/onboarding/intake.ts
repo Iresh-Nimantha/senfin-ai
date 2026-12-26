@@ -16,7 +16,7 @@ const supplementary: Record<string, string> = {
   account:
     'personal_account residency citizenship existing_cds existing_cds_participant existing_cds_details cds_account_type applicant_category ownership documents_available',
   personal: 'gender title first_name middle_names initials nationality nic_issue_date passport_number legal_name_en legal_name_si legal_name_ta place_of_birth nic_printed_sex nic_printed_occupation',
-  contact: 'alternate_contact communication_method',
+  contact: 'mobile_number alternate_contact communication_method',
   residential_address:
     'matches_nic_address building_number residential_address_line2 street locality district province country address_holder issuer premises_status',
   correspondence_address:
@@ -52,6 +52,7 @@ const options: Record<string, string[]> = {
   foreign_residency: ['Yes', 'No'],
 };
 const titles: Record<string, string> = {
+  mobile_number: 'Sri Lankan mobile number for CDS contact',
   matches_nic_address: 'Does your residential address match the NIC?',
   fatca_crs_obligations: 'Do you have FATCA or CRS obligations?',
   tax_residence: 'Country of tax residence',

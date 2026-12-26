@@ -7,14 +7,16 @@ import { getServerConfig } from '../config/env';
 import { applicationForm } from '../../src/lib/onboarding/application';
 import { draftSchema } from './intake';
 import { invalidateUserCaches } from '../memory/cache';
+import { checkSubmission } from './submission-check';
 
 const uuid = z.string().uuid();
-async function reviewAdvice(form: ReturnType<typeof applicationForm>) {
+async function reviewAdvice(form: ReturnType<typeof applicationForm>, missing: string[] = []) {
   const config = getServerConfig();
   const checks = form.pending.slice(0, 30).map(row => ({
     field: row.key,
     reason: row.issue || (row.status === 'Missing' ? 'Missing' : row.status),
   }));
+  for (const field of missing) checks.push({field,reason:'Missing'});
   if (!checks.length || !config.groqConfigured) return null;
   try {
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -124,35 +126,51 @@ export function registerCustomerReview(app: Express) {
         db.from('senfin_applicant_drafts').select('payload,revision').eq('user_id', user).single(),
       ]);
       if (saved.error || files.error || draft.error) throw Error();
-      const form = applicationForm(draftSchema.parse(draft.data.payload));
+      const phone = caller.user.phone_confirmed_at && caller.user.phone
+        ? '+' + caller.user.phone.replace(/^\+/, '') : null;
+      const {form, details, issues} = checkSubmission(draftSchema.parse(draft.data.payload),caller.email,phone);
       const revision = saved.data?.revision ?? 0;
       const required = ['nic_front','nic_back','bank_proof','selfie'];
       if (form.details.matches_nic_address === 'No') required.push('address_proof');
       const missing = required.filter(type => !files.data.some(file => file.document_type === type));
-      const issues = [...form.blockers, ...form.pending.map(row => row.label),
-        ...missing.map(type => 'Upload ' + type.replaceAll('_',' '))];
+      issues.push(...missing.map(type => 'Upload ' + type.replaceAll('_',' ')));
       if (form.details.residency !== 'Resident' ||
           form.details.personal_account !== 'Yes' || form.details.existing_cds !== 'No')
         issues.push('This review channel supports new resident individual accounts.');
       if (files.data.some(file => !['queued','processed','uploaded'].includes(file.status)))
         issues.push('Resolve the flagged documents before submitting.');
-      if (Object.keys(saved.data?.answers ?? {}).some(key => key !== '_rulesVersion' && !Object.hasOwn(form.details,key)))
+      if (Object.keys(saved.data?.answers ?? {}).some(key => key !== '_rulesVersion' && !Object.hasOwn(details,key)))
         issues.push('Check additional saved answers with Senfin before replacing them.');
+      const adviceFields = ['communication_method','mobile_number','email_address'].filter(key =>
+        !details[key] && !(key === 'mobile_number' && details.verified_phone_number));
       if (req.method === 'GET') return res.json({
         revision, draftRevision: draft.data.revision, files: files.data, issues, status: current.status,
+        email: details.email_address, mobile: details.mobile_number ?? details.verified_phone_number,
+        advice: issues.length ? await reviewAdvice(form,adviceFields) : null,
       });
       const parsed = submission.safeParse(req.body);
       if (!parsed.success) return fail(400, 'Review all sections and confirm your declarations.');
-      if (!form.canSaveToBroker || issues.length || parsed.data.draftRevision !== draft.data.revision)
-        return fail(409, 'Check the latest answers and documents before submitting.');
+      if (parsed.data.draftRevision !== draft.data.revision || parsed.data.revision !== revision ||
+          parsed.data.documents.length !== files.data.length ||
+          parsed.data.documents.some((id,index) => files.data[index].id !== id))
+        return fail(409, 'Your answers or documents changed. Review the latest application before submitting.');
+      if (!form.canSaveToBroker || issues.length) return res.status(422).json({
+        message: 'Complete the highlighted answers before submitting.', issues,
+        advice: await reviewAdvice(form,adviceFields),
+      });
       const result = await db.rpc('senfin_customer_submit', {
         target: application, draft_revision: parsed.data.draftRevision, expected_revision: parsed.data.revision,
-        details: form.details, document_ids: parsed.data.documents, consent_version: parsed.data.consent,
+        details, document_ids: parsed.data.documents, consent_version: parsed.data.consent,
       });
       if (result.error) return fail(409, 'Submission could not be confirmed. Refresh the application and check its status.');
-      const check = await db.from('onboarding_applications').select('status,submitted_at')
-        .eq('user_id',user).eq('id',application).single();
-      if (check.error || !check.data.submitted_at) throw Error();
+      const [check, stored] = await Promise.all([
+        db.from('onboarding_applications').select('status,submitted_at')
+          .eq('user_id',user).eq('id',application).single(),
+        db.from('application_details').select('answers,revision').eq('application_id',application)
+          .eq('user_id',user).single(),
+      ]);
+      if (check.error || !check.data.submitted_at || stored.error || stored.data.revision !== result.data ||
+          Object.keys(details).some(key => stored.data.answers?.[key] !== details[key])) throw Error();
       await invalidateUserCaches(user);
       return res.json({ status: check.data.status, revision: result.data });
     } catch (error) {

@@ -116,13 +116,13 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
     assert.ok(!/service_role/i.test(envExample), 'service_role key reference found in .env.example');
   });
 
-  it('maintains 20 ordered migrations with active RLS, revocations and policies on protected tables', () => {
+  it('maintains 22 ordered migrations with active RLS, revocations and policies on protected tables', () => {
     const migrationsDir = path.join(ROOT, 'supabase', 'migrations');
     const files = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    assert.equal(files.length, 20, `Expected 20 SQL migrations, got ${files.length}`);
+    assert.equal(files.length, 22, `Expected 22 SQL migrations, got ${files.length}`);
 
     for (const file of files) {
       const rawSql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
@@ -138,6 +138,18 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
         assert.match(activeSql, /ENABLE\s+ROW\s+LEVEL\s+SECURITY/i, `${file} must have active RLS`);
         assert.match(activeSql, /REVOKE\s+ALL\s+ON\s+TABLE/i, `${file} must revoke from PUBLIC/anon`);
         assert.match(activeSql, /CREATE\s+POLICY/i, `${file} must define active SELECT policies`);
+      }
+      if (file.startsWith('0022_')) {
+        assert.match(activeSql, /ENABLE ROW LEVEL SECURITY/);
+        assert.match(activeSql, /GRANT SELECT ON public.senfin_contact_supplements TO authenticated/);
+        assert.match(activeSql, /broker_can_access\(application_id,'broker.review'\)/);
+        assert.doesNotMatch(activeSql, /UPDATE public.application_details/i);
+      }
+      if (file.startsWith('0021_')) {
+        assert.match(activeSql, /select trim\(email\) from auth.users where id=actor and email_confirmed_at is not null/);
+        assert.match(activeSql, /'email_address','communication_method','account_holder_name'/);
+        assert.match(activeSql, /draft->field_name->>'confirmed' is distinct from 'true'/);
+        assert.match(activeSql, /revoke all on function public\.senfin_customer_submit.*from public,anon/i);
       }
       if (file.startsWith('0020_')) {
         assert.equal(activeSql.match(/^    '[a-z_]+'/gm)?.length, 24);

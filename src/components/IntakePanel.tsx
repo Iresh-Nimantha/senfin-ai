@@ -371,6 +371,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
   const stages = applicationStages(draft, form);
   const [review, setReview] = useState<{
     revision: number; draftRevision: number; issues: string[];
+    email?: string; mobile?: string; advice?: {field:string;tip:string} | null;
     files: {id: string; original_filename: string; document_type: string}[];
   }>();
   const [consent, setConsent] = useState(false);
@@ -425,6 +426,11 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
           })
         : await fetch('/api/intake/review?application=' + applicationId, {cache:'no-store'});
       const result = await response.json();
+      if (response.status === 422 && review && Array.isArray(result.issues)) {
+        setReview({...review,issues:result.issues,advice:result.advice});
+        setConsent(false);
+        return;
+      }
       if (!response.ok) throw Error(result.message || 'Unable to check this application.');
       if (review && !['submitted','under_review','approved','rejected'].includes(result.status))
         throw Error('Submission could not be verified. Refresh your application before retrying.');
@@ -460,7 +466,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
         saves separately from the broker application.
       </p>
       <p className="break-words text-xs text-muted-foreground">
-        {profile?.emailVerified ? profile.email : 'Verify your email'} · {profile?.phoneNumber}
+        {profile?.emailVerified ? profile.email : 'Verify your email'} · {draft.mobile_number?.value || profile?.phoneNumber}
       </p>
       {form.details.occupation === form.details.employment_status && form.details.occupation && (
         <p>Occupation will use your stated status · {form.details.occupation}</p>
@@ -525,7 +531,8 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
         </p>
       ))}
       {Array.from(new Set(form.rows.map((r) => r.group))).map((group) => {
-        const rows = form.rows.filter((r) => r.group === group && (r.needed || r.value || (showOptional && !review)));
+        const rows = form.rows.filter((r) => r.group === group && (r.needed || r.value ||
+          (!review && (showOptional || ['mobile_number','communication_method'].includes(r.key)))));
         if (!rows.length) return null;
         return (
           <details key={group} className="rounded-xl border p-3" open={!!review || rows.some(r => (!!r.value && !r.accepted) || options.get(r.key)?.kind === 'suggestion') || undefined}>
@@ -538,7 +545,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
               <div key={r.key} data-field={r.key} className="mt-3 border-t pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 break-words">
-                    <p className="text-xs text-muted-foreground">{r.label}{!r.needed && ' · Optional'}</p>
+                    <p className="text-xs text-muted-foreground">{r.label}{!r.needed && !['mobile_number','communication_method'].includes(r.key) && ' · Optional'}</p>
                     {r.value
                       ? !review &&
                         /nic_number|account_number|tax_id|tin_number|passport_number|existing_cds_details|_id_number|us_tin|existing_cds_(?:prefix|suffix)/.test(
@@ -563,7 +570,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
                         ...option.answer, confirmed: true, confirmedAt: new Date().toISOString(),
                       }}, true)}>Confirm</Button>
                     )}
-                    {option && option.kind !== 'omitted' && editing !== r.key && (
+                    {option && option.kind !== 'omitted' && editing !== r.key && !['mobile_number','communication_method'].includes(r.key) && (
                       <Button size="sm" variant="outline" onClick={() => add({[r.key]: {
                         ...candidate('', omitSource), rejected: true, confirmedAt: new Date().toISOString(),
                       }}, true)}>{option.kind === 'omit' ? 'Confirm omission' : 'Leave out'}</Button>
@@ -597,6 +604,9 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
         <div className="grid gap-3">
           {review && <div className="grid gap-3 rounded-xl bg-accent p-3">
             <h3 className="font-semibold">Review your answers and documents</h3>
+            <p>Contact email · {review.email || 'Verification required'}</p>
+            <p>Mobile number · {review.mobile || 'Answer required'}</p>
+            {review.advice && <p>{review.advice.tip}</p>}
             {review.files.map(file => <p key={file.id}>{file.document_type.replaceAll('_',' ')} · {file.original_filename}</p>)}
             {review.issues.map(issue => <p key={issue} role="alert">{issue}</p>)}
             {!review.issues.length && <label className="flex items-start gap-2">

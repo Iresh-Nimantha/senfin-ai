@@ -3,7 +3,7 @@ const { buildMinimalSyntheticPdf } = require('../server/extraction/evaluation.ts
 const { draftSchema } = require('../server/routes/intake.ts');
 const { chromium } = require('playwright');
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge' });
+  const browser = await chromium.launch({ channel: process.env.SENFIN_BROWSER || 'msedge' });
   try {
     const viewport =
       process.env.SENFIN_TEST_DESKTOP === '1'
@@ -14,6 +14,7 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(20000);
     const owner = '11111111-1111-4111-8111-111111111111';
     let submitted = false;
+    let attempts = 0;
     const application = '22222222-2222-4222-8222-222222222222';
 
   const raw = {
@@ -98,12 +99,17 @@ const { chromium } = require('playwright');
       }
       if (url.pathname === '/api/intake/review') {
         if (req.method() === 'POST') {
+          if (++attempts === 1) return route.fulfill({status:422,json:{
+            issues:['Enter and confirm your Sri Lankan mobile number in Contact.'],
+            advice:{field:'mobile_number',tip:'Check your contact details.'}
+          }});
           const input = req.postDataJSON();
           if (input.consent !== 'senfin-review-v1' || input.documents.length !== 4 || input.draftRevision !== 1) throw Error('Invalid payload');
           submitted = true;
           return route.fulfill({json:{status:'submitted',revision:1}});
         }
         return route.fulfill({json:{status:'draft', revision:0, draftRevision:1, issues:[],
+          email:profile.email, mobile:'0771234567',
           files:['nic_front','nic_back','bank_proof','selfie'].map((document_type,i)=>({document_type,id:crypto.randomUUID(),original_filename:i+'.jpg'}))}});
       }
       const json =
@@ -129,13 +135,21 @@ const { chromium } = require('playwright');
     await page.goto('http://localhost:3000/');
     await button('Continue your application').click();
     await button('Review before submitting').click();
+    await page.getByText('Contact email · '+profile.email,{exact:true}).waitFor();
+    await page.getByText('Mobile number · 0771234567',{exact:true}).waitFor();
     if (await button('Submit').isEnabled()) throw Error('Consent bypass');
+    await page.getByRole('checkbox',{name:/I confirm that the information/}).check();
+    await button('Submit').click();
+    await page.getByText('Enter and confirm your Sri Lankan mobile number in Contact.').waitFor();
+    if (await button('Submit').isEnabled()) throw Error('Missing fields did not block submission');
+    await button('Back to editing').click();
+    await button('Review before submitting').click();
     await page.getByRole('checkbox',{name:/I confirm that the information/}).check();
     await button('Submit').click();
     await page.getByText('Submitted for review', {exact:true}).waitFor();
     await button('Messages and review updates').click();
     await page.getByRole('heading',{name:'Senfin messages'}).waitFor();
-    console.log('Verified consent, submission, status and inbox');
+    console.log('Verified contact preview, blocked submission, consent, submission, status and inbox');
   } catch (error) {
     console.error(error, (await browser.contexts()[0].pages()[0].locator('body').innerText()).slice(0,850));
     process.exitCode = 1;
