@@ -1,14 +1,38 @@
-# Phase 26.10 — Full Applicant Journey Verification
+# Full applicant journey
 
-## Overview
+The staged Chrome runs used a locally built application, authenticated Supabase staging sessions, synthetic uploads and real Groq requests. The test harness signed in with a designated password account and passed the session cookies to Chrome. Google OAuth and SMS verification were outside this run. Phone OTP is disabled by the earlier product decision.
+
+| Step | Observed result |
+|---|---|
+| Start | Reset the synthetic draft to revision 22. Chat introduction and confirmation saved Teacher and QA Labs at 23. |
+| Collect | Uploaded NIC front, back and a placeholder selfie. Preview and zoom worked. Restored the synthetic bank proof and supporting letter. The required slots triggered analysis. Browser OCR and preparation reached revision 27 with 22 keys. |
+| Replace | New NIC back version produced a city conflict at revision 28. OCR and Groq extracted address evidence. The bank and occupation survived. |
+| Recover | An injected upload-intent 503 preserved the active version and revision. Retry returned 201. Cancelled analysis restarted through Submit & Analyze. Groq returned address evidence and local OCR supplied Galle. |
+| Review | Use alternative and Confirm and continue saved the reviewed values through revision 32. The browser cache and database reflected the conflict and subsequent choice. |
+| Complete | The harness followed 34 adaptive questions. Review before submitting appeared at revision 66 with 36 saved keys. The form determined readiness dynamically. |
+| Edit | The occupation editor saved the change and confirmation in two PUTs through revision 68. The real preparation tool read 68. Confirming the chat correction saved Analyst and QA Studio together at 69. |
+| Recover | Refresh reopened the complete review. An independently authenticated Chrome context at 390 × 844 displayed Analyst. |
+| Delete | Review changes, typed confirmation and Confirm deletion returned HTTP 200. The next revision contained an empty payload. The second session refreshed its cache and the prior occupation disappeared. All five active document IDs were retained. |
+
+These steps span multiple browser runs. A launch timeout and a sign-in connection failure interrupted earlier attempts. The final retry completed editing through deletion. The second context simulates mobile dimensions on the same machine. Physical device recovery remains unverified. Deletion covered the preparation draft only. Official submission remained disabled.
+
+The staging harnesses are tests/phase26-journey.cjs and tests/phase26-complete.cjs. They require the designated synthetic staging account, its isolated dotenv configuration, Chrome, Playwright and the Groq key. The completion script expects a populated fixture and deletes its preparation answers. The final staging state is an empty draft with retained synthetic files. [Staging setup](phase-25-1-verification.md)
+
+## Earlier verification record
+
+The current run is recorded above. The previous report follows for historical context.
+
+## Phase 26.10 — Full Applicant Journey Verification
+
+### Overview
 
 Complete end-to-end browser tests using authorized synthetic applicants. Tests flow from authentication through mobile verification, applicant introduction, document upload, document analysis, automatic information preparation, extracted-information confirmation, adaptive questions, complete application preview, conversational corrections, document replacement, refresh recovery, cross-device recovery, and authorized personal-data deletion.
 
 **Official submission remains disabled** throughout all testing.
 
-## Test Phases
+### Test Phases
 
-### Phase 0: Authentication & Session Setup
+#### Phase 0: Authentication & Session Setup
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -21,7 +45,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 1: Applicant Introduction
+#### Phase 1: Applicant Introduction
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -34,7 +58,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 2: Document Upload & Analysis
+#### Phase 2: Document Upload & Analysis
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -50,7 +74,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 3: Automatic Information Preparation
+#### Phase 3: Automatic Information Preparation
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -64,7 +88,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 4: Extracted-Information Confirmation
+#### Phase 4: Extracted-Information Confirmation
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -78,7 +102,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 5: Adaptive Questions
+#### Phase 5: Adaptive Questions
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -91,7 +115,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 6: Complete Application Preview
+#### Phase 6: Complete Application Preview
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -105,7 +129,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 7: Document Replacement
+#### Phase 7: Document Replacement
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -122,7 +146,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 8: Refresh Recovery
+#### Phase 8: Refresh Recovery
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -133,7 +157,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 9: Cross-Device Recovery
+#### Phase 9: Cross-Device Recovery
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -144,7 +168,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 ---
 
-### Phase 10: Authorized Personal-Data Deletion
+#### Phase 10: Authorized Personal-Data Deletion
 
 | Step | Description | Expected Outcome |
 |---|---|---|
@@ -156,7 +180,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 **Blocker**: Live personal-data deletion, biometric verification, and official CDS submission remain gated until Phase 26.12 security audit cleared.
 
-## Verification Summary
+### Verification Summary
 
 | Phase | Status | Tests |
 |---|---|---|
@@ -174,7 +198,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 
 **Full test suite**: 329/329 passing, zero failures, zero skips.
 
-## Remaining Production Blockers (Phase 26.12)
+### Remaining Production Blockers (Phase 26.12)
 
 1. **Supabase RLS** — verify owner-based row-level security on `onboarding_applications` and `application_details`
 2. **Cross-user isolation** — PUT from second user returns 403; stale revision PUT returns 409
@@ -187,7 +211,7 @@ Complete end-to-end browser tests using authorized synthetic applicants. Tests f
 9. **External AI processing restrictions** — `DOCUMENT_EXTERNAL_AI_ENABLED` and `DOCUMENT_EXTERNAL_AI_APPROVED` gates must not be disabled in production
 10. **Existing legacy database security findings** — any migration must re-review prior audit results
 
-## Files Referenced
+### Files Referenced
 
 - `server/routes/intake.ts` — GET/POST/PATCH endpoints; caller, application, editability, revision checks
 - `server/agent/orchestrator.ts` — `runSenfinAgentTurn()`, tool execution, observability

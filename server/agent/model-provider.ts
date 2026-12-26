@@ -73,9 +73,11 @@ export function createGroqChatModel(params?: {
   if (!config.groqConfigured) {
     throw new Error('GROQ_API_KEY is not configured.');
   }
+  const model = params?.modelOverride || config.groqModel;
   return new ChatGroq({
     apiKey: config.groqApiKey,
-    model: params?.modelOverride || config.groqModel,
+    model,
+    ...(/^openai\/gpt-oss-(20|120)b$/.test(model) ? { reasoningEffort: 'low' as const } : {}),
     temperature: params?.temperature ?? 0.25,
     maxTokens: params?.maxTokens ?? 1024,
     maxRetries: 0, // Retries managed explicitly in orchestrator for observability & fallback control
@@ -98,6 +100,13 @@ export function classifyProviderError(error: unknown): {
     };
   }
 
+  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('etimedout')) {
+    return {
+      code: 'TIMEOUT',
+      retryable: true,
+      userMessage: 'The AI response timed out. Please retry your message.',
+    };
+  }
   if (lower.includes('abort') || lower.includes('cancelled') || lower.includes('canceled')) {
     return {
       code: 'ABORTED',
@@ -110,13 +119,6 @@ export function classifyProviderError(error: unknown): {
       code: 'RATE_LIMIT',
       retryable: true,
       userMessage: 'The AI assistant is temporarily busy. Please wait a moment and try again.',
-    };
-  }
-  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('etimedout')) {
-    return {
-      code: 'TIMEOUT',
-      retryable: true,
-      userMessage: 'The AI response timed out. Please retry your message.',
     };
   }
   if (lower.includes('404') || lower.includes('model_not_found') || lower.includes('decommissioned')) {

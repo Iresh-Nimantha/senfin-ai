@@ -1,10 +1,22 @@
-# Phase 26.03 — Conversational Intelligence Verification
+# Conversational intelligence
 
-## Overview
+The browser introduction saved Teacher and QA Labs after confirmation. A later two-field correction saved Analyst and QA Studio in a single revision. The preparation tool read current database progress before proposing changes. The browser used the authenticated intake endpoint to confirm the proposal.
+
+Local tests cover compound introductions, changed employment, residential moves, negation, questions and references to the previous answer. A single recent field can resolve “change it to Analyst”. Multiple possible targets trigger review. Sinhala, Tamil, Romanized Sinhala and English town phrases produce English city values. Ambiguous localities prompt clarification.
+
+The preparation flow checks existing answers and evidence, applies derivations and evaluates applicable rows before choosing the next question. Applicants can retain a value, use an alternative, edit or reject a suggestion. A failed save prevents a success acknowledgement. The live benchmark used short phrases with English field values. Longer multilingual exchanges, banking corrections and interrupted conversations have partial coverage. [Live results](live-groq-verification.md)
+
+## Earlier verification record
+
+The current run is recorded above. The previous report follows for historical context.
+
+## Phase 26.03 — Conversational Intelligence Verification
+
+### Overview
 
 Tests the agent's ability to understand natural applicant introductions, multiple details within one message, corrections, references to previous answers, references to extracted information, changes in employment, changes in residential information, changes in banking information, questions interrupting registration, and returning to an unfinished application.
 
-## Supported Languages
+### Supported Languages
 
 - **English** (primary)
 - **Sinhala** (���ිබ්‍රේද්ව භාෂා, සිංහල)
@@ -12,9 +24,9 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 - **Romanized Sinhala** (mage rakiyawa, en rakiyawa)
 - **Mixed-language conversations**
 
-## Test Scenarios
+### Test Scenarios
 
-### 1. Natural Applicant Introductions
+#### 1. Natural Applicant Introductions
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -23,7 +35,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `ඞිබ්‍රේද්ව භාෂා නම් මත් ඕන්ගේ CDS සහඳුන්ම පසුව.` | Sinhala greeting; recognize intent; respond in English or requested language |
 | `என் பெயர் டினussoஷ்.` | Tamil name recognition; proceed |
 
-### 2. Multiple Details Within One Message
+#### 2. Multiple Details Within One Message
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -32,7 +44,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `My name is Test and my employer is QA Labs and I'm a Teacher.` | Extract all three: fullLegalName, employer_name, occupation |
 | `I'm Dinesh, NIC 199000100001, working as Engineer at Blue Harbor.` | Three-field extraction |
 
-### 3. Corrections
+#### 3. Corrections
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -41,7 +53,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `My address is now 22 New Road instead of 55 Test Road.` | Update `residential_address_line1`; invalidate dependent confirmations |
 | `Actually, my NIC is 199100100002.` | Replace NIC; re-verify identity-related fields |
 
-### 4. References to Previous Answers
+#### 4. References to Previous Answers
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -49,7 +61,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `Same address as before.` | Reuse previously confirmed `residential_address_line1` |
 | `My bank is still QA Bank.` | Reuse previously confirmed `bank_name` + `dividend_bank_account` |
 
-### 5. References to Extracted Information
+#### 5. References to Extracted Information
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -57,7 +69,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `Use the address from the uploaded document.` | Pull last authoritative `residential_address_line1` from document extraction |
 | `Same employer as in my previous application.` | Cross-reference prior application's `employer_name` if accessible |
 
-### 6. Changes in Employment
+#### 6. Changes in Employment
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -65,7 +77,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `My new occupation is Manager.` | Update `occupation`; flag any downstream validation changes |
 | `Please remove my employment information.` | Clear `occupation` + `employer_name`; mark as pending re-entry |
 
-### 7. Changes in Residential Information
+#### 7. Changes in Residential Information
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -73,7 +85,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `Changed city from Colombo to Gampaha.` | Update city field; recheck applicable district/postal rules |
 | `I moved to a different postal zone.` | Update `residential_postal_code`; verify against new city/district |
 
-### 8. Changes in Banking Information
+#### 8. Changes in Banking Information
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -81,7 +93,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `Change my bank mailing address to 10 Main Street.` | Update `bank_mailing_address` → 10 Main Street; keep `dividend_bank_account` unless changed |
 | `Remove my banking details.` | Clear `dividend_bank_account`, `bank_name`, `bank_mailing_address`; mark pending |
 
-### 9. Questions Interrupting Registration
+#### 9. Questions Interrupting Registration
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -89,7 +101,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `Can I come back to this later?` | Mark application as unfinished; preserve draft state; enable recovery |
 | `Actually, forget the previous answer.` | Clear specific field; revert to last confirmed value; re-ask if still required |
 
-### 10. Returning to an Unfinished Application
+#### 10. Returning to an Unfinished Application
 
 | Input | Expected AI Behavior |
 |---|---|
@@ -97,7 +109,7 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 | `Resume my application.` | Fetch authoritative application state; synchronize UI with database; continue from last stage |
 | `Show me what I've completed.` | Display progress summary with confirmed fields, pending sections, and progress percentage |
 
-## AI Constraints (Critical)
+### AI Constraints (Critical)
 
 - **Never guess TIN, identity numbers, bank account numbers, financial amounts, citizenship, PEP, FATCA, tax residency or legal declarations**
 - **Use latest persisted application information rather than outdated conversation summaries**
@@ -106,9 +118,9 @@ Tests the agent's ability to understand natural applicant introductions, multipl
 - **Avoid repeated questions** — check existing confirmed information, previous answers, extracted documents, candidate values, and deterministic derivations before asking
 - **Avoid displaying large missing-information lists** — ask one concise question or a small related group
 
-## Verification Tests
+### Verification Tests
 
-### Test: Multi-field Extraction from Single Message
+#### Test: Multi-field Extraction from Single Message
 
 ```typescript
 // Input: "My occupation is Teacher and my employer is QA Labs"
@@ -123,7 +135,7 @@ Tested via `prepareApplicationUpdate('My occupation is Teacher and my employer i
 → focus: undefined
 ```
 
-### Test: Correction Preservation
+#### Test: Correction Preservation
 
 ```
 Input 1: "My occupation is Teacher and my employer is QA Labs."
@@ -133,7 +145,7 @@ Input 2 (correction): "Actually, my occupation is Accountant, not Teacher."
 → changes: [occupation→Accountant]  // employer_name preserved from draft
 ```
 
-### Test: Language Support
+#### Test: Language Support
 
 | Language | Input | Expected |
 |---|---|---|
@@ -143,7 +155,7 @@ Input 2 (correction): "Actually, my occupation is Accountant, not Teacher."
 | Romanized Sinhala | "mage rakiyawa Designer" | occupation→Designer extracted |
 | Mixed | "මගේ රැකියාව Analyst and my employer is QA Labs" | Both occupation + employer_name extracted |
 
-### Test: Multi-language Conversation Flow
+#### Test: Multi-language Conversation Flow
 
 ```
 User (English): "Hello, I'm applying for a CDS account."
@@ -156,7 +168,7 @@ User (Romanized): "mage rakiyawa Engineer"
 Agent: "Occupation set to Engineer. Employer?"
 ```
 
-## Observability & Latency
+### Observability & Latency
 
 | Metric | Target | Measurement Method |
 |---|---|---|
@@ -166,7 +178,7 @@ Agent: "Occupation set to Engineer. Employer?"
 | Multi-field extraction | < 750ms | `prepareApplicationUpdate` + LangChain tool |
 | Language switch detection | < 200ms | Language routing in orchestrator |
 
-## Production Blockers (Phase 26.12)
+### Production Blockers (Phase 26.12)
 
 1. **Multilingual model reliability** — Groq `openai/gpt-oss-120b` tested with limited Sinhala/Tamil/Romanized expressions; broader coverage needs synthetic fixture expansion
 2. **Correction state management** — ensuring changed fields propagate correctly through dependent validation and confirmation re-computation
@@ -174,7 +186,7 @@ Agent: "Occupation set to Engineer. Employer?"
 4. **Romanized Sinhala normalization** — consistent mapping of `mage rakiyawa` / `en rakiyawa` to Sinhala script labels
 5. **Concurrent conversational edits** — conflict detection when applicant edits while agent proposes
 
-## Files Referenced
+### Files Referenced
 
 - `server/agent/orchestrator.ts` — `runSenfinAgentTurn()`, intent routing, language detection, tool execution
 - `server/agent/model-provider.ts` — `createGroqChatModel()`, `probeGroqModels()`, `classifyProviderError()`

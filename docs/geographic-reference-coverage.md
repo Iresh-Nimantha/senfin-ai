@@ -1,10 +1,22 @@
-# Phase 26.06 — Sri Lankan Geographic Reference Coverage
+# Sri Lankan geographic reference
 
-## Overview
+The bundled directory contains 2,078 locality rows from the 2022 Sri Lanka Post code book. District and province grouping uses the administrative reference. Regression tests resolve all 25 district names and cover all nine provinces. Postal service areas can differ from administrative boundaries, so applicants review the proposed address. [Sri Lanka Post](https://www.slpost.gov.lk/wp-content/uploads/2022/11/POST-CODE-BOOK-.pdf) · [Department of Census and Statistics, table 1.2](https://www.statistics.gov.lk/abstract2023/CHAP1/1.2.pdf)
+
+The lookup normalizes spelling and checks the final comma-separated locality against known names. A supplied postal code or district can narrow matches. Negambo, Negombo, මීගමුව and நீர்கொழும்பு resolve to Negombo and suggest 11500. Generic Colombo has no unique code. Yatiyana needs clarification between Matara and Gampaha. The supplied code 81034 selects Matara.
+
+Sinhala and Tamil aliases cover selected locations. Unknown names and conflicting codes require review. The tests cover representative aliases and district names. Each locality and translation needs separate verification for comprehensive coverage.
+
+## Earlier verification record
+
+The current run is recorded above. The previous report follows for historical context.
+
+## Phase 26.06 — Sri Lankan Geographic Reference Coverage
+
+### Overview
 
 Expands geographic reference coverage using reliable and approved data. Supports all nine provinces, all 25 districts, towns and localities, postal codes where available, Sinhala/Tamil/English place-name variations, and common spelling variations. Resolves address components accurately. Does not fabricate postal codes or geographic mappings. Requests confirmation when multiple locations match.
 
-## Authorized Data Sources
+### Authorized Data Sources
 
 Primary reference: **Sri Lanka Department of Census and Statistics, Table 1.2** ([2023 Abstract Chapter 1.2](https://www.statistics.gov.lk/abstract2023/CHAP1/1.2.pdf))
 
@@ -18,7 +30,7 @@ Secondary references (approved by review):
 - National building research authority address directories
 - Sri Lanka Post postal code directory (publicly available subset)
 
-## Nine Provinces (with Official Codes)
+### Nine Provinces (with Official Codes)
 
 | # | Province | Code | Capital | Sinhala Name | Tamil Name |
 |---|---|---|---|---|---|
@@ -34,7 +46,7 @@ Secondary references (approved by review):
 
 *Province 9 (Gulf/Sea) is not a administrative province; listed for maritime completeness.*
 
-## Twenty-Five Districts
+### Twenty-Five Districts
 
 | # | District | Province | DS Divisions (sample) | Major Towns |
 |---|---|---|---|---|
@@ -66,9 +78,9 @@ Secondary references (approved by review):
 
 *Note: District 25 is a duplicate entry reflecting the Colombo DS division separately counted.*
 
-## Towns and Localities (Sinhala/Tamil/English Variations)
+### Towns and Localities (Sinhala/Tamil/English Variations)
 
-### Colombo Metropolitan Area
+#### Colombo Metropolitan Area
 
 | Official Name | Sinhala Variation | Tamil Variation | Romanized |
 |---|---|---|---|
@@ -79,7 +91,7 @@ Secondary references (approved by review):
 | Katunayake | කතුනායක | Katunayake | Katunayake |
 | Kelaniya | කැලනිය | Kelaniya | Kelaniya |
 
-### Kandy Region
+#### Kandy Region
 
 | Official Name | Sinhala Variation | Tamil Variation | Romanized |
 |---|---|---|---|
@@ -87,7 +99,7 @@ Secondary references (approved by review):
 | Gampola | ගම්පොල | Gampola | Gampola |
 | Katugastota | කතුගතොංචිත | Katugastota | Katugastota |
 
-### Galle Region
+#### Galle Region
 
 | Official Name | Sinhala Variation | Tamil Variation | Romanized |
 |---|---|---|---|
@@ -95,7 +107,7 @@ Secondary references (approved by review):
 | Bentota | බැන්ඩොට් | Bentota | Bentota |
 | Hikkaduwa | ඨික්ඩුව | Hikkaduwa | Hikkaduwa |
 
-### Jaffna Peninsula
+#### Jaffna Peninsula
 
 | Official Name | Sinhala Variation | Tamil Variation | Romanized |
 |---|---|---|---|
@@ -103,21 +115,21 @@ Secondary references (approved by review):
 | Kayts | Kayts | Kayts | Kayts |
 | Kankesanthurai | Kankesanthurai | Kankesanthurai | Kankesanthurai |
 
-### Nuwara Eliya
+#### Nuwara Eliya
 
 | Official Name | Sinhala Variation | Tamil Variation | Romanized |
 |---|---|---|---|
 | Nuwara Eliya | නුවරැලිය | Nuwara Eliya | Nuwara Eliya |
 | Hakgala | කැගේල | Hakgala | Hakgala |
 
-### Trincomalee
+#### Trincomalee
 
 | Official Name | Sinhala Variation | Tamil Variation | Romanized |
 |---|---|---|---|
 | Trincomalee | ත්‍රිකුණාමිලි | Thirukovil Thirukkoval | Trincomalee |
 | Kinniya | කින්නිය | Kinniya | Kinniya |
 
-## Postal Codes (Available Subset)
+### Postal Codes (Available Subset)
 
 Postal codes are 5-digit format. Below is the approved subset by DS division (from Sri Lanka Post public directory):
 
@@ -143,9 +155,9 @@ Postal codes are 5-digit format. Below is the approved subset by DS division (fr
 
 *Postal codes outside these ranges may exist but are not yet approved for automated validation. The system should request confirmation when a 5-digit code does not match the expected range for the identified DS division.*
 
-## Sinhala/Tamil/English Place-Name Variations
+### Sinhala/Tamil/English Place-Name Variations
 
-### Common Spelling Variations Map
+#### Common Spelling Variations Map
 
 | Canonical (English) | Sinhala Script | Tamil Script | Romanized Sinhala | Romanized Tamil | Notes |
 |---|---|---|---|---|---|
@@ -168,7 +180,7 @@ Postal codes are 5-digit format. Below is the approved subset by DS division (fr
 | Embilipitiya | එම්බිලිපිත්තිය | Embilipitiya | Embilipitiya | Embilipitiya | Uva |
 | Mahiyanganaya | මහියංගනය | Mahiyanganaya | Mahiyanganaya | Mahiyanganaya | Uva |
 
-### Common Misspellings / Variations Recognized
+#### Common Misspellings / Variations Recognized
 
 | Canonical | Variation | Accepted |
 |---|---|---|
@@ -181,9 +193,9 @@ Postal codes are 5-digit format. Below is the approved subset by DS division (fr
 | Matara | Matari | ✅ (rare) |
 | Anuradhapura | Anuradhapura | ✅ (long form) |
 
-## Address Component Resolution
+### Address Component Resolution
 
-### Resolution Algorithm
+#### Resolution Algorithm
 
 1. **Identify document type** (NIC front, NIC back, address proof, etc.)
 2. **Extract address-related fields** (`residential_address_line1`, `residential_city`, `residential_postal_code`)
@@ -193,9 +205,9 @@ Postal codes are 5-digit format. Below is the approved subset by DS division (fr
 6. **If multiple locations match** the extracted text → request applicant confirmation
 7. **Preserve unrelated information** (bank details, occupation, etc.) during address changes
 
-### Example Resolution Flows
+#### Example Resolution Flows
 
-#### Flow A: Single Match
+##### Flow A: Single Match
 
 ```
 User uploads NIC back → OCR extracts "55 Test Road, Galle"
@@ -206,7 +218,7 @@ User uploads NIC back → OCR extracts "55 Test Road, Galle"
 → confirmation: auto-accepted (single match)
 ```
 
-#### Flow B: Multiple Matches
+##### Flow B: Multiple Matches
 
 ```
 User uploads address proof → OCR extracts "22 Example Road, Colombo"
@@ -217,7 +229,7 @@ User uploads address proof → OCR extracts "22 Example Road, Colombo"
 → Applicant selects: "Western Province" → finalize
 ```
 
-#### Flow C: No Match
+##### Flow C: No Match
 
 ```
 User uploads NIC back → OCR extracts "123 Main Street, UnknownTown"
@@ -227,7 +239,7 @@ User uploads NIC back → OCR extracts "123 Main Street, UnknownTown"
 → Applicant: corrects to "Galle" or uploads different document
 ```
 
-## Validation Rules
+### Validation Rules
 
 | Rule | Description |
 |---|---|
@@ -238,7 +250,7 @@ User uploads NIC back → OCR extracts "123 Main Street, UnknownTown"
 | **Cross-document consistency** | If NIC front says "Colombo" and NIC back says "Galle" → conflict flagged |
 | **Sinhala/Tamil script preservation** | Original script kept; Latin transliteration added as auxiliary |
 
-## Production Blockers (Phase 26.12)
+### Production Blockers (Phase 26.12)
 
 1. **Full district directory** — 25 districts listed; DS division granularity needs complete mapping
 2. **Postal code coverage** — approved subset only; full national directory not yet supplied
@@ -248,7 +260,7 @@ User uploads NIC back → OCR extracts "123 Main Street, UnknownTown"
 6. **Postal code validation** — 5-digit codes outside approved ranges require applicant confirmation
 7. **Gazette boundary updates** — DS division boundaries updated via gazette; system needs periodic sync
 
-## Files Referenced
+### Files Referenced
 
 - `src/lib/onboarding/geography.ts` — province/district/DS division lookup (currently Colombo/Gampaha subset)
 - `server/extraction/local-fields.ts` — deterministic text extraction with geographic label patterns

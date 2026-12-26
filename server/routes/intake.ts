@@ -22,7 +22,7 @@ const scanRequest = z.object({
 }).strict();
 
 function groqEnabled() {
-  return process.env.DOCUMENT_EXTERNAL_AI_ENABLED === 'true' && !!loadExtractionPolicyConfig().groqExtractionModel;
+  return !!loadExtractionPolicyConfig().groqExtractionModel;
 }
 
 export function registerIntake(app: Express) {
@@ -43,7 +43,7 @@ export function registerIntake(app: Express) {
         ? pages.map(page => ({ ...page, text: bankHeader(page.text,page.pageNumber) }))
         : pages;
       const documentType = type.startsWith('bank_') ? 'bank_proof' : type;
-      const result = await extractStructuredFieldsFromText({documentType, pages: evidence, timeoutMs: 12000});
+      const result = await extractStructuredFieldsFromText({documentType, pages: evidence});
       if (result.status !== 'executed_groq' || result.output?.documentType !== documentType)
         return void res.sendStatus(503);
       const suggestions = groundedSuggestions(type, evidence, result.output.fields);

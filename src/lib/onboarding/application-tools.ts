@@ -72,6 +72,10 @@ export function identifyApplicationFields(text:string,draft:Draft,context:string
     clause=clause.trim().replace(/^please /i,'');
     if(!clause)continue;
     clause=clause.replace(/^(?:(?:hi|hello|hey)[, ]+|actually[, ]+|please )+/i,'');
+    if(/\b(?:is|was|is now)\s+not\b/i.test(clause)){
+      focus='Review';
+      continue;
+    }
     if(/^\s*(?:no|nope|not|never)\b[^,]*?(?:my|the|my current|my last answer)\b/i.test(clause)&&
       /\b(?:to|as|is|was)\b/.test(clause)&&
       !/\b(?:i (?:just )?changed|update|change|correct|set|edit) my\b/i.test(clause)&&

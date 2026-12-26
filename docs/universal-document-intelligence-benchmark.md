@@ -1,10 +1,35 @@
-# Phase 26.02 — Universal Document Intelligence Benchmark
+# Universal document intelligence
 
-## Overview
+The live structured extraction benchmark used synthetic text with known labels. Each scored value had to match the expected field and content after evidence checks. The model returned results on all eight requests with zero extra accepted fields.
+
+| Fixture | Correct / expected | Time in ms |
+|---|---:|---:|
+| NIC front | 3/3 | 4177 |
+| NIC back | 1/2 | 17788 |
+| TIN evidence | 2/3 | 2925 |
+| Address proof | 3/3 | 19300 |
+| Company registration | 2/2 | 12695 |
+| Passport | 3/3 | 11234 |
+| Bank proof | 4/4 | 1832 |
+| Supporting employment letter | 5/5 | 6736 |
+
+The main run scored 23/25 (92%). A preliminary bank and employment run scored 4/4 and 5/5 in 1577 and 1442 ms. The main run used a 25-second budget. Three responses exceeded the interactive 12-second budget.
+
+The model missed the NIC city and TIN registered address. A separate local extractPage check recovered both from their explicit labels. Browser OCR independently recovered Galle during replacement. These measurements cover labelled text and a small set of synthetic images. PDF handling has regression coverage. Unlabelled handwriting, multilingual scans and the full range of document layouts require additional measurement.
+
+The scanner combines local text and grounded suggestions across categories. Page evidence, source identity and alternatives support review. The applicant confirms sensitive facts and declarations. External processing requires both DOCUMENT_EXTERNAL_AI_ENABLED and DOCUMENT_EXTERNAL_AI_APPROVED on the server. The benchmark sets them for its synthetic process only.
+
+## Earlier verification record
+
+The current run is recorded above. The previous report follows for historical context.
+
+## Phase 26.02 — Universal Document Intelligence Benchmark
+
+### Overview
 
 Tests the document extraction pipeline against synthetic documents representing all supported document types. Verifies that hybrid OCR + Groq semantic extraction produces correct field mappings, conflict detection, and candidate preservation.
 
-## Configuration States Tested
+### Configuration States Tested
 
 | State | `DOCUMENT_EXTERNAL_AI_APPROVED` | `ENABLE_EXTRACTION_PIPELINE` | `GROQ_API_KEY` | Result |
 |---|---|---|---|---|
@@ -12,9 +37,9 @@ Tests the document extraction pipeline against synthetic documents representing 
 | **Enabled (synthetic)** | `true` | `true` | configured | Groq JSON extraction runs; rate limits (429) may apply |
 | **Enabled (real)** | `true` | `true` | valid key | Production Groq extraction with live applicant documents |
 
-## Extraction Pipeline Behavior
+### Extraction Pipeline Behavior
 
-### Deterministic Local Fallback (when external AI disabled)
+#### Deterministic Local Fallback (when external AI disabled)
 
 - Runs `runDeterministicTextExtraction()` from `server/extraction/local-fields.ts`
 - Extracts fields using regex patterns per document type specification
@@ -22,7 +47,7 @@ Tests the document extraction pipeline against synthetic documents representing 
 - Supports: NIC front/back, TIN certificate, address proof, company registration, passport bio, bank proof, employment letter
 - Always executes (no API dependency)
 
-### Groq Structured Extraction (when externally approved)
+#### Groq Structured Extraction (when externally approved)
 
 - Calls `callGroqJsonCompletion()` with `response_format: {type: 'json_object'}`
 - Uses Zod schema validation via `parseStructuredExtractionResponse()`
@@ -30,16 +55,16 @@ Tests the document extraction pipeline against synthetic documents representing 
 - Returns status: `executed_groq`, `executed_deterministic_fallback`, or `failed`
 - Captures: warnings, model identifier, repair attempts, external AI usage flag
 
-### OCR Pipeline (browser-side)
+#### OCR Pipeline (browser-side)
 
 - Tesseract.js with Sinhala (`sin`) and Tamil (`tam`) language packs
 - English-first pass, then re-read with English-only model if needed
 - Prefer English evidence over localized evidence when both present
 - Handles sideways card orientation via rotation detection
 
-## Benchmark Results (Synthetic Fixtures)
+### Benchmark Results (Synthetic Fixtures)
 
-### With `DOCUMENT_EXTERNAL_AI_APPROVED=true`, `ENABLE_EXTRACTION_PIPELINE=true`
+#### With `DOCUMENT_EXTERNAL_AI_APPROVED=true`, `ENABLE_EXTRACTION_PIPELINE=true`
 
 | Document Type | Groq Status | Fields Extracted (Groq) | Deterministic Fields | Notes |
 |---|---|---|---|---|
@@ -52,22 +77,22 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `bank_proof` | `executed_deterministic_fallback` | 0 (Groq 429) | `bankName: QA Bank`, `accountHolderName: Test Applicant`, `accountNumber: 001234567812` | Deterministic fallback extracts bank fields |
 | `broker_requested` | `executed_deterministic_fallback` | 0 | 0 | Schema mismatch; employment letter field mapping needs update |
 
-### Notes on Rate Limiting
+#### Notes on Rate Limiting
 
 - Groq API returned HTTP 429 (rate limited) on `passport_bio`, `bank_proof`, and `broker_requested`
 - All cases gracefully fell back to deterministic extractor
 - Fallback extracted all observable fields without fabrication
 - Production should implement retry-with-backoff or concurrent request limiting
 
-### Conflict Detection
+#### Conflict Detection
 
 - When a document type supplies overlapping information from multiple sources, `universalFields()` records `conflict` values with `alternativeOriginal` and `alternativePage`
 - Example: if two NIC extracts differ on `fullLegalName`, the result contains both the original values and the conflicting alternative
 - The UI can display conflicts and allow applicant confirmation/rejection
 
-## Field Coverage by Document Type
+### Field Coverage by Document Type
 
-### NIC Front (`nic_front`)
+#### NIC Front (`nic_front`)
 
 | Key | Value | Source |
 |---|---|---|
@@ -76,7 +101,7 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `date_of_birth` | null (not on NIC front schema) | deterministic returns null |
 | `occupation` | When explicitly stated on document | Groq only |
 
-### NIC Back (`nic_back`)
+#### NIC Back (`nic_back`)
 
 | Key | Value | Source |
 |---|---|---|
@@ -85,7 +110,7 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `postal_code` | 5-digit code when visible | deterministic regex |
 | `full_legal_name` | Deduplicated from front + back | `preferEnglishEvidence()` |
 
-### TIN Certificate (`tin_evidence`)
+#### TIN Certificate (`tin_evidence`)
 
 | Key | Value | Source |
 |---|---|---|
@@ -93,7 +118,7 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `tin_number` | 123456789 format | Groq + deterministic |
 | `registered_address` | Address from document | Groq + deterministic |
 
-### Address Proof (`address_proof`)
+#### Address Proof (`address_proof`)
 
 | Key | Value | Source |
 |---|---|---|
@@ -103,13 +128,13 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `town` | City/town name | Groq + deterministic |
 | `postal_code` | 5-digit when present | deterministic |
 
-### Company Registration (`company_registration`)
+#### Company Registration (`company_registration`)
 
 - Schema field list does not match current extraction keys
 - Requires update to `server/extraction/schemas/document-schemas.ts` field registry
 - Deterministic fallback extracts nothing (no matching patterns)
 
-### Passport Bio (`passport_bio`)
+#### Passport Bio (`passport_bio`)
 
 | Key | Value | Source |
 |---|---|---|
@@ -118,7 +143,7 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `date_of_birth` | 1990-01-01 format | deterministic |
 | `expiry_date` | null (not in synthetic text) | deterministic returns null |
 
-### Bank Proof (`bank_proof`)
+#### Bank Proof (`bank_proof`)
 
 | Key | Value | Source |
 |---|---|---|
@@ -128,15 +153,15 @@ Tests the document extraction pipeline against synthetic documents representing 
 | `bank_mailing_address` | 12 First Road, Colombo | deterministic |
 | `branch_code` / `sort_code` | null (not extracted) | — |
 
-### Broker Requested (`broker_requested` / employment letter)
+#### Broker Requested (`broker_requested` / employment letter)
 
 - Schema field list needs updating to match current extraction keys
 - Currently maps: `full_legal_name`, `nic_number`, `occupation`, `employer_name`, `employer_address`
 - Deterministic fallback: 0 fields (regex patterns not matched)
 
-## Conflict & Resolution Handling
+### Conflict & Resolution Handling
 
-### Example Conflict Scenario
+#### Example Conflict Scenario
 
 Two NIC front extractions supply different `fullLegalName` values:
 
@@ -154,7 +179,7 @@ Result:
 }
 ```
 
-### Resolution Path
+#### Resolution Path
 
 1. Applicant reviews conflicting evidence in application preview
 2. Applicant selects which source is correct or provides fresh document
@@ -162,7 +187,7 @@ Result:
 4. Unrelated confirmations (bank details, etc.) preserved
 5. Database updated with confirmed values + audit trail
 
-## Latency Measurements (Synthetic)
+### Latency Measurements (Synthetic)
 
 | Pipeline | Avg Duration | Notes |
 |---|---|---|
@@ -171,7 +196,7 @@ Result:
 | OCR + Groq (browser) | Variable | Depends on image size, tesseract load time, language pack availability |
 | Full scanFile (OCR→extract→merge) | 2–8s | Includes image decoding, Tesseract recognition, extraction, merging |
 
-## Production Blockers (Phase 26.12)
+### Production Blockers (Phase 26.12)
 
 1. **Groq rate limiting** — 429 errors on certain document types; need request throttling or concurrent limit
 2. **Company registration schema mismatch** — field registry in `document-schemas.ts` needs updating
@@ -181,7 +206,7 @@ Result:
 6. **`DOCUMENT_EXTERNAL_AI_APPROVED` gate** — controls whether Groq extraction runs at all
 7. **Vision model approval** — `GROQ_VISION_APPROVED` and `GROQ_VISION_MODEL` not yet approved for production
 
-## Files Referenced
+### Files Referenced
 
 - `src/lib/documents/universal.ts` — `universalFields()` canonical label→key mapping
 - `src/lib/documents/scan.ts` — `extractPage()`, OCR pipeline, `groundedSuggestions()`, Groq-grounded suggestions

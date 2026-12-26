@@ -490,13 +490,13 @@ export async function runSenfinAgentTurn(params: RunAgentTurnParams): Promise<Ag
 
       if (stepError) {
         const classified = classifyProviderError(stepError);
-        if (classified.code === 'ABORTED') {
+        if (signal?.aborted || classified.code === 'ABORTED') {
           aborted = true;
           throw stepError;
         }
         // Fallback model swap when primary model is retired/unavailable or rate-limited before streaming
         if (
-          (classified.code === 'MODEL_NOT_FOUND' || (classified.code === 'RATE_LIMIT' && !streamedAnyText)) &&
+          !streamedAnyText && ['MODEL_NOT_FOUND', 'RATE_LIMIT', 'TIMEOUT', 'NETWORK_ERROR'].includes(classified.code) &&
           modelIndex + 1 < modelsToTry.length
         ) {
           const nextModel = modelsToTry[modelIndex + 1];

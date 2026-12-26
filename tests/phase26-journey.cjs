@@ -42,6 +42,11 @@ const docs=async()=>{const r=await customer.request('/api/applications/'+initial
 const active=await docs();
 console.log('Slots',active.map(d=>d.documentType));
 assert.ok(active.every(d=>/^TEST-(251|26)-/.test(d.originalFilename)));
+const fullRun=process.env.FULL_STAGE_OCR==='1';
+if(fullRun){
+ assert.ok(initial.editable && Object.keys(initial.payload).length===0);
+ assert.equal(active.length,5);
+}
 const sharp=require('sharp');
 async function file(name,lines){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080"><rect width="1600" height="1080" fill="white"/><g font-family="Arial" font-size="52">'+['SYNTHETIC QA ONLY',...lines].map((line,i)=>'<text x="70" y="'+(90+i*100)+'">'+line+'</text>').join('')+'</g></svg>';
@@ -88,6 +93,46 @@ const choose=async(label,name,lines)=>{
  await page.locator('input[aria-label="'+label+'"]').first().setInputFiles(await file(name,lines));
  assert.ok((await response).ok());
 };
+if(fullRun){
+ const started=Date.now();
+ const scans=[];
+ page.on('requestfinished',request=>{
+   if(request.method()==='POST'&&request.url().endsWith('/intake/analysis')){
+     console.log('Semantic analysis elapsed ms',Math.round(request.timing().responseEnd));
+   }
+ });
+ page.on('response',r=>{
+   if(r.request().method()==='POST'&&r.url().endsWith('/intake/analysis')){
+     scans.push(r.status());
+     console.log('Semantic analysis',r.status());
+   }
+ });
+ await choose('NIC (front)','front-'+started,['NIC: 199000100001','Full Name: Test Applicant','Occupation: Teacher']);
+ await choose('NIC (back)','back-'+started,['Residential Address: 12 First Road, Negombo','City: Negombo']);
+ await page.locator('summary').filter({hasText:'Additional documents'}).click();
+ await choose('Broker requested','letter-'+started,['EMPLOYMENT LETTER','Full Name: Test Applicant','Occupation: Teacher','Employer: QA Labs','Office Address: 22 First Road']);
+ await choose('Selfie (conditional)','selfie-'+started,['NO BIOMETRIC CONTENT']);
+ await choose('Bank statement','bank-'+started,['TEST BANK - SAMPLE STATEMENT','Account Holder: Test Applicant','Account Number: 001234567812','Branch: Central','Address: 12 First Road, Colombo']);
+ await page.getByRole('progressbar').first().waitFor({timeout:60000});
+ await page.getByRole('progressbar').first().waitFor({state:'hidden',timeout:240000});
+ await page.waitForTimeout(3500);
+ const saved=await customer.state();
+ console.log('Full upload and scan',Date.now()-started,'ms',scans,'revision',saved.revision,Object.keys(saved.payload));
+ assert.ok(saved.payload.nic_number&&saved.payload.bank_name&&saved.payload.dividend_bank_account);
+ assert.equal(saved.payload.nic_number.value,'199000100001');
+ assert.equal(saved.payload.dividend_bank_account.value,'001234567812');
+ assert.equal(saved.payload.residential_city.value,'Negombo');
+ assert.equal(saved.payload.full_legal_name.value,'Test Applicant');
+ assert.ok(scans.length>=4&&scans.every(s=>s===200));
+ const current=await docs();
+ assert.ok(current.every(d=>!active.some(a=>a.id===d.id)));
+ const cacheKey='senfin:application:v1:'+customer.id+':'+initial.applicationId;
+ await page.reload();
+ await page.waitForFunction(({key,rev})=>JSON.parse(localStorage.getItem(key)||'{}').revision===rev,{key:cacheKey,rev:saved.revision});
+ assert.deepEqual((await customer.state()).payload,saved.payload);
+ console.log('Verified reload and persistence');
+ return;
+}
 if(!active.some(d=>d.documentType==='nic_front')){
  await choose('NIC (front)','front',['NIC: 199000100001','Full Name: Test Applicant','Occupation: Teacher']);
  await button('Preview TEST-26-front.png').click();

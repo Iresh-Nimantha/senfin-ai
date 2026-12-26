@@ -24,6 +24,7 @@ export function universalFields(type:string,text:string,page:number,confidence?:
     const label=match[1].toLowerCase().replace(/\.$/,'').trim();
     if(/^(?:bank|branch|company) address$/.test(label))continue;
     let key=Object.hasOwn(labels,label)?labels[label]:canonicalField(label);
+    if(label==='company name')key='company_name';
     if(label==='address'&&type.startsWith('bank_'))key='bank_mailing_address';
     if(label==='address'&&/employment letter|certificate of employment/i.test(text))continue;
     if(label==='address'&&type==='tin_evidence')key='registered_address';

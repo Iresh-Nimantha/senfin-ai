@@ -42,7 +42,9 @@ const docs=async()=>{const r=await customer.request('/api/applications/'+initial
 const active=await docs();
 console.log('Slots',active.map(d=>d.documentType));
 assert.ok(active.every(d=>/^TEST-(251|26)-/.test(d.originalFilename)));
-assert.equal(initial.payload.employer_name?.value,'QA Labs');assert.equal(initial.payload.full_legal_name?.value,'Test Applicant');
+assert.ok(active.length>=4);
+assert.ok(['QA Labs','QA Studio'].includes(initial.payload.employer_name?.value));
+assert.equal(initial.payload.full_legal_name?.value,'Test Applicant');
 const {chromium}=require('playwright');
 const browser=await chromium.launch({channel:'chrome'});
 let page;

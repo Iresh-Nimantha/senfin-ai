@@ -1,6 +1,7 @@
 import { runDeterministicTextExtraction } from './local-fields';
 export { runDeterministicTextExtraction };
 import { loadExtractionPolicyConfig } from './extraction-policy';
+import { getServerConfig } from '../config/env';
 import {
   buildStructuredRepairPrompt,
   buildStructuredTextExtractionPrompt,
@@ -34,7 +35,7 @@ async function callGroqJsonCompletion(params: {
   system: string;
   user: string;
   timeoutMs: number;
-}): Promise<{ ok: true; content: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; content: string } | { ok: false; error: string; retryAfterMs?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.timeoutMs);
   try {
@@ -47,6 +48,7 @@ async function callGroqJsonCompletion(params: {
       signal: controller.signal,
       body: JSON.stringify({
         model: params.model,
+        ...(/^openai\/gpt-oss-(20|120)b$/.test(params.model) ? { reasoning_effort: 'low' } : {}),
         temperature: 0,
         max_tokens: 1400,
         response_format: { type: 'json_object' },
@@ -57,7 +59,9 @@ async function callGroqJsonCompletion(params: {
       }),
     });
     if (!resp.ok) {
-      return { ok: false, error: `HTTP ${resp.status}` };
+      await resp.body?.cancel();
+      const seconds = Number(resp.headers.get('retry-after'));
+      return { ok: false, error: `HTTP ${resp.status}`, retryAfterMs: seconds > 0 ? seconds * 1000 : undefined };
     }
     const json = (await resp.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
@@ -102,6 +106,9 @@ export function parseStructuredExtractionResponse(rawContent: string): {
   }
 }
 
+// Keep provider cooldowns local to this server instance.
+const limitedUntil = new Map<string, number>();
+
 /**
  * Executes structured extraction from OCR or native PDF text.
  * Uses Groq ONLY when external AI is explicitly enabled AND GROQ_API_KEY is configured.
@@ -127,7 +134,7 @@ export async function extractStructuredFieldsFromText(params: {
 
   const policy = loadExtractionPolicyConfig();
   const apiKey = (process.env.GROQ_API_KEY || '').trim();
-  const model = policy.groqExtractionModel;
+  let model = policy.groqExtractionModel;
 
   if (!policy.externalAiEnabled || !apiKey || !model) {
     const fallback = runDeterministicTextExtraction({
@@ -149,19 +156,40 @@ export async function extractStructuredFieldsFromText(params: {
     };
   }
 
-  const timeoutMs = params.timeoutMs ?? 25_000;
+  const deadline = performance.now() + (params.timeoutMs ?? 25_000);
+  const remaining = () => Math.max(0, Math.floor(deadline - performance.now()));
   const prompt = buildStructuredTextExtractionPrompt({
     documentType: params.documentType,
     pages: nonEmptyPages,
   });
 
-  const firstAttempt = await callGroqJsonCompletion({
+  const fallbackModel = getServerConfig().groqFallbackModel;
+  const limited = (name: string) => (limitedUntil.get(name) ?? 0) > Date.now();
+  if (limited(model) && fallbackModel && !limited(fallbackModel)) model = fallbackModel;
+  const request = {
     apiKey,
-    model,
     system: prompt.system,
     user: prompt.user,
-    timeoutMs,
-  });
+  };
+  const attempt = async (name: string) => {
+    if (limited(name)) return { ok: false as const, error: 'HTTP 429' };
+    const result = await callGroqJsonCompletion({ ...request, model: name, timeoutMs: remaining() });
+    if (!result.ok && result.error === 'HTTP 429') {
+      limitedUntil.set(name, Date.now() + Math.min(result.retryAfterMs ?? 15_000, 60_000));
+    }
+    return result;
+  };
+  let firstAttempt = await attempt(model);
+  if (!firstAttempt.ok && /^(HTTP (408|429|5\d\d)|TypeError|Network error)$/.test(firstAttempt.error)
+      && remaining() > 1500) {
+    if (fallbackModel && fallbackModel !== model && !limited(fallbackModel)) {
+      model = fallbackModel;
+      firstAttempt = await attempt(model);
+    } else if (firstAttempt.error !== 'HTTP 429' && !firstAttempt.retryAfterMs) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      firstAttempt = await attempt(model);
+    }
+  }
 
   if (!firstAttempt.ok) {
     const fallback = runDeterministicTextExtraction({
@@ -197,13 +225,13 @@ export async function extractStructuredFieldsFromText(params: {
     invalidOutput: firstAttempt.content,
     validationErrors: parsedFirst.errors,
   });
-  const secondAttempt = await callGroqJsonCompletion({
+  const secondAttempt = remaining() > 1000 ? await callGroqJsonCompletion({
     apiKey,
     model,
     system: repairPrompt.system,
     user: repairPrompt.user,
-    timeoutMs,
-  });
+    timeoutMs: remaining(),
+  }) : { ok: false as const, error: 'Extraction deadline reached' };
 
   if (secondAttempt.ok) {
     const parsedSecond = parseStructuredExtractionResponse(secondAttempt.content);

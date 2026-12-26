@@ -8,6 +8,49 @@ import {applicationForm} from '../src/lib/onboarding/application';
 import {groundedSuggestions,extractPage} from '../src/lib/documents/scan';
 import {loadExtractionPolicyConfig} from '../server/extraction/extraction-policy';
 import {reconcileReplacement} from '../src/lib/onboarding/draft-edits';
+import {extractStructuredFieldsFromText} from '../server/extraction/structured-text-extractor';
+import {classifyProviderError} from '../server/agent/model-provider';
+
+test('company registration alone does not establish employment',()=>{
+ const result=extractPage('company_registration','Company Name: QA Studio\nRegistered Address: 12 First Road',1);
+ assert.equal(result.company_name.value,'QA Studio');
+ assert.equal(result.employer_name,undefined);
+});
+
+test('provider timeout and user cancellation have distinct retry behavior',()=>{
+ assert.equal(classifyProviderError(new Error('Request aborted due to timeout')).code,'TIMEOUT');
+ assert.equal(classifyProviderError(new Error('Request aborted')).retryable,false);
+});
+
+test('structured extraction respects rate limits, retries transient failures and shares a deadline',async t=>{
+ const settings={DOCUMENT_EXTERNAL_AI_ENABLED:'true',DOCUMENT_EXTERNAL_AI_APPROVED:'true',
+ GROQ_API_KEY:'fixture',GROQ_EXTRACTION_MODEL:'openai/gpt-oss-120b',GROQ_FALLBACK_MODEL:'openai/gpt-oss-20b'};
+ const previous={...process.env};
+ Object.assign(process.env,settings);
+ t.after(()=>{
+   for(const key of Object.keys(settings)){
+     if(previous[key]===undefined)delete process.env[key];
+     else process.env[key]=previous[key];
+   }
+ });
+ const params={documentType:'nic_back',pages:[{pageNumber:1,text:'City: Galle'}]};
+ const models:string[]=[];
+ const mock=t.mock.method(globalThis,'fetch',async (_url:unknown,options:RequestInit)=>{
+   const body=JSON.parse(String(options.body));
+   assert.equal(body.reasoning_effort,'low');
+   models.push(body.model);
+   return new Response(null,{status:body.model.endsWith('120b')?429:503,headers:{'Retry-After':'30'}});
+ });
+ assert.equal((await extractStructuredFieldsFromText(params)).status,'executed_deterministic_fallback');
+ assert.deepEqual(models,['openai/gpt-oss-120b','openai/gpt-oss-20b']);
+ await extractStructuredFieldsFromText(params);
+ assert.equal(models.length,3);
+ process.env.GROQ_EXTRACTION_MODEL='fixture-deadline';
+ mock.mock.mockImplementation(async ()=>Response.json({choices:[{message:{content:'invalid'}}]}));
+ const before=mock.mock.callCount();
+ await extractStructuredFieldsFromText({...params,timeoutMs:500});
+ assert.equal(mock.mock.callCount(),before+1);
+});
 
 test('all districts and provinces resolve by town with exact multilingual equivalents',()=>{
  const towns='Colombo Gampaha Kalutara Kandy Matale Galle Matara Hambantota Jaffna Kilinochchi Mannar Mullaitivu Vavuniya Ampara Batticaloa Trincomalee Kurunegala Puttalam Polonnaruwa Anuradhapura Monaragala Badulla Ratnapura Kegalle'.split(' ').concat('Nuwara Eliya');

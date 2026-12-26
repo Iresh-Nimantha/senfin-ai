@@ -116,13 +116,13 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
     assert.ok(!/service_role/i.test(envExample), 'service_role key reference found in .env.example');
   });
 
-  it('maintains 19 ordered migrations with ACTIVE (uncommented) RLS, REVOKE, and policies on 0011-0015', () => {
+  it('maintains 20 ordered migrations with active RLS, revocations and policies on protected tables', () => {
     const migrationsDir = path.join(ROOT, 'supabase', 'migrations');
     const files = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    assert.equal(files.length, 19, `Expected 19 SQL migrations, got ${files.length}`);
+    assert.equal(files.length, 20, `Expected 20 SQL migrations, got ${files.length}`);
 
     for (const file of files) {
       const rawSql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
@@ -138,6 +138,12 @@ describe('Phase 18 — Security Hardening & Production Readiness', () => {
         assert.match(activeSql, /ENABLE\s+ROW\s+LEVEL\s+SECURITY/i, `${file} must have active RLS`);
         assert.match(activeSql, /REVOKE\s+ALL\s+ON\s+TABLE/i, `${file} must revoke from PUBLIC/anon`);
         assert.match(activeSql, /CREATE\s+POLICY/i, `${file} must define active SELECT policies`);
+      }
+      if (file.startsWith('0020_')) {
+        assert.equal(activeSql.match(/^    '[a-z_]+'/gm)?.length, 24);
+        assert.match(activeSql, /ENABLE ROW LEVEL SECURITY/);
+        assert.match(activeSql, /FOR ALL TO anon, authenticated USING \(false\) WITH CHECK \(false\)/);
+        assert.match(activeSql, /REVOKE ALL ON TABLE public\.%I FROM PUBLIC, anon, authenticated/);
       }
       if (file.startsWith('0019_')) {
         assert.match(activeSql, /enable row level security/i);
