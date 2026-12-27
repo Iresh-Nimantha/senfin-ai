@@ -10,9 +10,10 @@ import { invalidateUserCaches } from '../memory/cache';
 import { checkSubmission } from './submission-check';
 
 const uuid = z.string().uuid();
-async function reviewAdvice(form: ReturnType<typeof applicationForm>, missing: string[] = []) {
+async function reviewAdvice(language: 'en' | 'si' | 'ta', form: ReturnType<typeof applicationForm>, missing: string[] = [], target?:string) {
   const config = getServerConfig();
-  const checks = form.pending.slice(0, 30).map(row => ({
+  const rows = target ? form.rows.filter(row=>row.key === target) : form.pending.slice(0,30);
+  const checks = rows.map(row => ({
     field: row.key,
     reason: row.issue || (row.status === 'Missing' ? 'Missing' : row.status),
   }));
@@ -26,7 +27,7 @@ async function reviewAdvice(form: ReturnType<typeof applicationForm>, missing: s
         model: config.groqModel, temperature: 0, max_tokens: 180,
         response_format: {type: 'json_object'},
         messages: [
-          {role: 'system', content: 'Help a Senfin applicant complete their CDS form. Choose one supplied field to address first. Return JSON with field and tip. Give one short English instruction on where to find or how to format the answer. Never guess personal information, answer declarations or request sensitive data in chat.'},
+          {role: 'system', content: `Help a Senfin applicant complete their CDS form. Choose one supplied field to address first. Return JSON with field and tip. Keep the field key unchanged and registration values in English. Give one short ${{ en: 'English', si: 'Sinhala', ta: 'Tamil' }[language]} instruction on where to find or how to format the answer. Never guess personal information, answer declarations or request sensitive data in chat.`},
           {role: 'user', content: JSON.stringify(checks)},
         ],
       }),
@@ -35,7 +36,7 @@ async function reviewAdvice(form: ReturnType<typeof applicationForm>, missing: s
     const result = await response.json();
     const advice = z.object({field: z.string(), tip: z.string().trim().min(1).max(260)})
       .parse(JSON.parse(result.choices[0].message.content));
-    return checks.some(check => check.field === advice.field) ? advice : null;
+    return checks.some(check => check.field === advice.field) ? {...advice, language} : null;
   } catch { return null; }
 }
 const submission = z.object({
@@ -57,6 +58,8 @@ export function registerCustomerReview(app: Express) {
       const caller = await requireAuthenticatedCaller(db);
       if (!db || !caller.emailVerified) return fail(403, 'Sign in with a verified email.');
       const user = caller.userId;
+      const locale = req.acceptsLanguages('en', 'si', 'ta');
+      const language = locale === 'si' || locale === 'ta' ? locale : 'en';
       const application = req.method === 'GET' ? req.query.application : req.body?.application;
       if (!uuid.safeParse(application).success) return fail(400, 'Select your application.');
       const record = await db.from('onboarding_applications').select('id,status,updated_at,submitted_at')
@@ -68,7 +71,9 @@ export function registerCustomerReview(app: Express) {
         if (draft.error || draft.data.revision !== req.body.draftRevision)
           return fail(409, 'Refresh your latest draft.');
         const form = applicationForm(draftSchema.parse(draft.data.payload));
-        const advice = await reviewAdvice(form);
+        const target = req.body.field;
+        if (target !== undefined && !form.rows.some(r=>r.key === target)) return fail(400,'Select an application field.');
+        const advice = await reviewAdvice(language, form, [], target);
         return res.json({advice, revision: draft.data.revision});
       }
       if (req.path.endsWith('/reply')) {
@@ -146,7 +151,7 @@ export function registerCustomerReview(app: Express) {
       if (req.method === 'GET') return res.json({
         revision, draftRevision: draft.data.revision, files: files.data, issues, status: current.status,
         email: details.email_address, mobile: details.mobile_number ?? details.verified_phone_number,
-        advice: issues.length ? await reviewAdvice(form,adviceFields) : null,
+        advice: issues.length ? await reviewAdvice(language, form,adviceFields) : null,
       });
       const parsed = submission.safeParse(req.body);
       if (!parsed.success) return fail(400, 'Review all sections and confirm your declarations.');
@@ -156,7 +161,7 @@ export function registerCustomerReview(app: Express) {
         return fail(409, 'Your answers or documents changed. Review the latest application before submitting.');
       if (!form.canSaveToBroker || issues.length) return res.status(422).json({
         message: 'Complete the highlighted answers before submitting.', issues,
-        advice: await reviewAdvice(form,adviceFields),
+        advice: await reviewAdvice(language, form,adviceFields),
       });
       const result = await db.rpc('senfin_customer_submit', {
         target: application, draft_revision: parsed.data.draftRevision, expected_revision: parsed.data.revision,

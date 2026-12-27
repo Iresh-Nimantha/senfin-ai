@@ -126,9 +126,11 @@ export function reconcileReplacement(
   const changedAccount = account && replacedSources.includes(account.source) &&
     account.value !== incoming.dividend_bank_account?.value;
   for (const [key, current] of Object.entries(previous)) {
+    if (current.corroboration) reviewed[key] = {...current,
+      corroboration:current.corroboration.filter(ref=>!replacedSources.includes(ref.source))};
     if (current.alternativeSource && replacedSources.includes(current.alternativeSource)) {
       reviewed[key] = {
-        ...current,
+        ...reviewed[key],
         conflict: undefined,
         alternativeSource: undefined,
         alternativeDocumentId: undefined,

@@ -1,6 +1,8 @@
 import { AgentActivity } from './AgentActivity';
 import { optionalAnswer, omitSource } from '../lib/onboarding/optional-answers';
 import { displayDate } from '../lib/onboarding/dates';
+import { aiEnglishTextFields, hasSriLankanScript, isProperNameField, suggestRomanSpelling } from '../lib/onboarding/english-values';
+import { localArea } from '../lib/onboarding/geography';
 import { cdsCategories } from '../lib/onboarding/cds-application-categories';
 import { applicationForm, applicationStages } from '../lib/onboarding/application';
 import { bankDirectoryLabel, bankDirectorySource } from '../lib/onboarding/bank-directory';
@@ -24,6 +26,30 @@ import {
 } from '../lib/onboarding/intake';
 import { Button } from './ui/button';
 import { confirmationBatch, preparation } from '../lib/onboarding/preparation';
+
+const formCopy = {
+  en: { help: 'Ask AI for help', busy: 'Checking…', english: 'Enter the English spelling shown on your documents.', suggest: 'Suggest English spelling', translate: 'Translate with AI (sends this answer to Groq)',
+    checking: 'Translating…', failed: 'Translation unavailable. Enter the English wording manually.',
+    review: 'Check the English suggestion and confirm the spelling.', select: 'Select an answer',
+    confirm: 'Confirm', next: 'Confirm and continue', reject: 'Reject', clear: 'Clear' },
+  si: { help: 'AI සහාය ලබාගන්න', busy: 'පරීක්ෂා කරමින්…', english: 'ඔබගේ ලේඛනවල ඇති පරිදි ඉංග්‍රීසියෙන් ඇතුළත් කරන්න.', suggest: 'ඉංග්‍රීසි අක්ෂර යෝජනා කරන්න', translate: 'AI මඟින් පරිවර්තනය කරන්න (මෙම පිළිතුර Groq වෙත යවයි)',
+    checking: 'පරිවර්තනය කරමින්…', failed: 'පරිවර්තනය කළ නොහැක. ඉංග්‍රීසි පිළිතුර ඇතුළත් කරන්න.',
+    review: 'ඉංග්‍රීසි යෝජනාව පරීක්ෂා කර තහවුරු කරන්න.', select: 'පිළිතුරක් තෝරන්න',
+    confirm: 'තහවුරු කරන්න', next: 'තහවුරු කර ඉදිරියට යන්න', reject: 'ප්‍රතික්ෂේප කරන්න', clear: 'ඉවත් කරන්න' },
+  ta: { help: 'AI உதவி பெறவும்', busy: 'சரிபார்க்கிறது…', english: 'உங்கள் ஆவணங்களில் உள்ளபடி ஆங்கிலத்தில் உள்ளிடவும்.', suggest: 'ஆங்கில எழுத்தை பரிந்துரைக்கவும்', translate: 'AI மூலம் மொழிபெயர்க்கவும் (இந்த பதில் Groq க்கு அனுப்பப்படும்)',
+    checking: 'மொழிபெயர்க்கப்படுகிறது…', failed: 'மொழிபெயர்ப்பு கிடைக்கவில்லை. ஆங்கிலத்தில் உள்ளிடவும்.',
+    review: 'ஆங்கில பரிந்துரையைச் சரிபார்த்து உறுதிப்படுத்தவும்.', select: 'ஒரு பதிலைத் தேர்ந்தெடுக்கவும்',
+    confirm: 'உறுதிப்படுத்தவும்', next: 'உறுதிப்படுத்தி தொடரவும்', reject: 'நிராகரிக்கவும்', clear: 'அகற்றவும்' },
+} satisfies Record<SupportedLocale, Record<string, string>>;
+
+const changeCopy = {
+  en: { review: 'Check the proposed value, then choose Confirm and save or type CONFIRM in chat.',
+    current: 'Current', proposed: 'Proposed', save: 'Confirm and save', cancel: 'Cancel', remove: 'Confirm removal', blank: 'Blank' },
+  si: { review: 'යෝජිත පිළිතුර පරීක්ෂා කර තහවුරු කරන්න. ඔබට සංවාදයේ “තහවුරු කරන්න” ලෙසද ලිවිය හැක.',
+    current: 'දැනට', proposed: 'යෝජිත පිළිතුර', save: 'තහවුරු කර සුරකින්න', cancel: 'අවලංගු කරන්න', remove: 'ඉවත් කිරීම තහවුරු කරන්න', blank: 'හිස්' },
+  ta: { review: 'பரிந்துரைத்த பதிலைச் சரிபார்த்து உறுதிப்படுத்தவும். உரையாடலில் “உறுதிப்படுத்து” என்றும் எழுதலாம்.',
+    current: 'தற்போதைய பதில்', proposed: 'பரிந்துரை', save: 'உறுதிப்படுத்திச் சேமிக்கவும்', cancel: 'ரத்து செய்', remove: 'நீக்குவதை உறுதிப்படுத்தவும்', blank: 'காலி' },
+};
 
 function EvidenceCheck() {
   const { draft } = useIntake();
@@ -72,6 +98,11 @@ function Details({
   const { draft, add } = useIntake();
   const legalName = reusableLegalName(draft);
   const [revealed, setRevealed] = useState<string[]>([]);
+  const [translating, setTranslating] = useState('');
+  const [translationNote, setTranslationNote] = useState('');
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const copy = formCopy[language];
   const { nic, list } = inspectDraft(draft);
   const rows = list.filter((field) => field.key !== 'selected_broker' && keys.includes(field.key));
   return (
@@ -100,6 +131,35 @@ function Details({
           f.template?.allowedOptions.find((choice) => choice.value === o.value)?.label[language] ??
           o.label;
         const input = 'mt-2 w-full rounded-lg border border-border bg-background p-2 text-base';
+        const applyEnglish = (value: string, source: string) => {
+          const original = draftRef.current[f.key];
+          if (!original || original.value !== item?.value) return;
+          add({ [f.key]: { ...original, value, original: original.original || original.value,
+            source: original.page ? original.source : source, confirmed: false, confirmedAt: undefined } }, true);
+          setTranslationNote(copy.review);
+        };
+        const suggestEnglish = () => {
+          const value = (['residential_city','correspondence_city','employer_location'].includes(f.key)
+            ? localArea(item?.value ?? '')?.town : undefined) ?? suggestRomanSpelling(item?.value ?? '');
+          if (value) applyEnglish(value, 'English spelling suggestion');
+          else setTranslationNote(copy.failed);
+        };
+        const translateEnglish = async () => {
+          if (!item?.value || translating) return;
+          setTranslating(f.key);
+          setTranslationNote('');
+          try {
+            const response = await fetch('/api/intake/translate', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key: f.key, value: item.value, consent: true }),
+            });
+            if (!response.ok) throw Error();
+            const result = await response.json();
+            if (typeof result.value !== 'string' || !englishAnswer(result.value)) throw Error();
+            applyEnglish(result.value, 'AI English suggestion');
+          } catch { setTranslationNote(copy.failed); }
+          finally { setTranslating(''); }
+        };
         const update = (v: string) => {
           onEdit?.(f.key);
           add(
@@ -181,7 +241,7 @@ function Details({
                   value={value}
                   onChange={(e) => update(e.target.value)}
                 >
-                  <option value="">Select an answer</option>
+                  <option value="">{copy.select}</option>
                   {f.choices.map((o) => (
                     <option key={o.value} value={o.value}>
                       {choiceLabel(o)}
@@ -206,6 +266,17 @@ function Details({
                 />
               )}
             </div>
+            {value && hasSriLankanScript(value) && !hidden && (
+              <div className="space-y-2">
+                {isProperNameField(f.key) && <Button type="button" size="sm" variant="outline" onClick={suggestEnglish}>{copy.suggest}</Button>}
+                {aiEnglishTextFields.has(f.key) && <Button type="button" size="sm" variant="outline"
+                  disabled={!!translating} onClick={() => void translateEnglish()}>
+                  {translating === f.key ? copy.checking : copy.translate}
+                </Button>}
+                <p className="text-xs">{copy.english}</p>
+              </div>
+            )}
+            {translationNote && <p role="status" className="text-xs">{translationNote}</p>}
             {[
               'fatca_us_person',
               'pep_family_associate',
@@ -234,6 +305,7 @@ function Details({
                     : ''}
                   {item.original !== value ? ' · Original ' + item.original : ''}
                 </p>
+                {item.corroboration?.map((ref,index)=><p key={index}>Also found in {ref.source.replaceAll('_',' ')} · page {ref.page}</p>)}
               </details>
             )}
             {item?.conflict && !hidden && (
@@ -316,7 +388,7 @@ function Details({
             {f.invalid && (
               <p role="alert">
                 {!englishAnswer(value)
-                  ? 'Enter the English spelling shown on your documents.'
+                  ? copy.english
                   : (f.template?.validationRules.patternMessage?.[language] ??
                     'Check this value and its format.')}
               </p>
@@ -334,8 +406,8 @@ function Details({
                       : f.template?.isComplianceQuestion
                         ? 'Confirm declaration'
                         : question
-                          ? 'Confirm and continue'
-                          : 'Confirm'}
+                          ? copy.next
+                          : copy.confirm}
                   </Button>
                 )}
                 {item && !item.rejected && Boolean(value) && !hidden && (
@@ -344,7 +416,7 @@ function Details({
                     variant="ghost"
                     onClick={() => add({ [f.key]: { ...candidate(''), rejected: true } }, true)}
                   >
-                    {item.confirmed ? 'Clear' : 'Reject'}
+                  {item.confirmed ? copy.clear : copy.reject}
                   </Button>
                 )}
               </div>
@@ -364,25 +436,25 @@ type ReviewActions = {
   startApplication: () => Promise<void>;
 };
 
-function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmitted, onMessages, startApplication }:
-  ReviewActions & { applicationId?: string | null; documents: () => void }) {
+function ApplicationCard({ language, applicationId, documents, live, brokerStatus, onSubmitted, onMessages, startApplication }:
+  ReviewActions & { language: SupportedLocale; applicationId?: string | null; documents: () => void }) {
   const { draft, add, revision, status, show } = useIntake();
   const form = applicationForm(draft);
   const stages = applicationStages(draft, form);
   const [review, setReview] = useState<{
     revision: number; draftRevision: number; issues: string[];
-    email?: string; mobile?: string; advice?: {field:string;tip:string} | null;
+    email?: string; mobile?: string; advice?: {field:string;tip:string; language:SupportedLocale} | null;
     files: {id: string; original_filename: string; document_type: string}[];
   }>();
   const [consent, setConsent] = useState(false);
-  const [advice, setAdvice] = useState<{field:string; tip:string; revision:number}>();
+  const [advice, setAdvice] = useState<{field:string; tip:string; language:SupportedLocale; revision:number}>();
   const [checking, setChecking] = useState(false);
-  async function askForHelp() {
+  async function askForHelp(field?:string) {
     setChecking(true);
     try {
       const response = await fetch('/api/intake/advice', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({application: applicationId, draftRevision: revision}),
+        method: 'POST', headers: {'Content-Type':'application/json', 'Accept-Language': language},
+        body: JSON.stringify({application: applicationId, draftRevision: revision, field}),
       });
       const result = await response.json();
       if (!response.ok || !result.advice) throw Error();
@@ -400,8 +472,8 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
   const options = new Map(form.rows.map(row => [row.key, optionalAnswer(row, draft,
     profile?.emailVerified ? profile.email : null)]));
   const suggestions = [...options.values()].filter(option => option?.kind === 'suggestion').length;
-  const guidance = advice?.revision === revision && status === 'Saved' ? advice : undefined;
-  const next = form.pending.find(row => row.key === guidance?.field) ?? form.next;
+  const guidance = advice?.language === language && advice.revision === revision && status === 'Saved' ? advice : undefined;
+  const next = form.next;
   const quickConfirm = confirmationBatch(draft, form.pending.filter(row => !row.issue &&
     !/(?:number|account|tin|passport|existing_cds)/.test(row.key)).map(row => row.key));
   useEffect(() => {
@@ -419,12 +491,12 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
       }
       const response = review
         ? await fetch('/api/intake/review', {
-            method: 'POST', headers: {'Content-Type':'application/json'},
+            method: 'POST', headers: {'Content-Type':'application/json', 'Accept-Language': language},
             body: JSON.stringify({ application: applicationId, draftRevision: revision,
               revision: review.revision, documents: review.files.map(file => file.id),
               consent: 'senfin-review-v1' }),
           })
-        : await fetch('/api/intake/review?application=' + applicationId, {cache:'no-store'});
+        : await fetch('/api/intake/review?application=' + applicationId, {cache:'no-store', headers: {'Accept-Language': language}});
       const result = await response.json();
       if (response.status === 422 && review && Array.isArray(result.issues)) {
         setReview({...review,issues:result.issues,advice:result.advice});
@@ -518,9 +590,9 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
         <div className="rounded-xl bg-accent p-3">
           <p className="mb-2 font-medium">Next detail · {next.label}</p>
           {next.issue && <p role="alert">{next.issue}</p>}
-          {guidance && <p role="status">{guidance.tip}</p>}
-          {applicationId && <Button variant="outline" size="sm" disabled={checking || status !== 'Saved'} onClick={askForHelp}>{checking ? 'Checking…' : 'Ask AI for help'}</Button>}
-          <div data-question={next.key}><Details language="en" keys={[next.key]} question key={next.key} /></div>
+          {guidance?.field === next.key && <p role="status">{guidance.tip}</p>}
+          {applicationId && <Button variant="outline" size="sm" disabled={checking || status !== 'Saved'} onClick={()=>void askForHelp(next.key)}>{checking ? formCopy[language].busy : formCopy[language].help}</Button>}
+          <div data-question={next.key}><Details language={language} keys={[next.key]} question key={next.key} /></div>
         </div>
       )}
       <p className="text-xs text-muted-foreground">Optional details · {suggestions} suggested from your answers. Confirm a value, edit it or leave it out. Omitted details are excluded from the application.</p>
@@ -590,7 +662,14 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
                     </div>
                   )}
                 </div>
-                {editing === r.key && !review && <Details language="en" keys={[r.key]} question suggestion={option?.kind === 'suggestion' ? option.answer : undefined} />}
+                {editing === r.key && !review && applicationId && (
+                  <div className="my-2 space-y-2">
+                    <Button variant="outline" size="sm" disabled={checking || status !== 'Saved'}
+                      onClick={()=>void askForHelp(r.key)}>{checking ? formCopy[language].busy : formCopy[language].help}</Button>
+                    {guidance?.field === r.key && <p role="status">{guidance.tip}</p>}
+                  </div>
+                )}
+                {editing === r.key && !review && <Details language={language} keys={[r.key]} question suggestion={option?.kind === 'suggestion' ? option.answer : undefined} />}
               </div>
               );
             })}
@@ -606,7 +685,7 @@ function ApplicationCard({ applicationId, documents, live, brokerStatus, onSubmi
             <h3 className="font-semibold">Review your answers and documents</h3>
             <p>Contact email · {review.email || 'Verification required'}</p>
             <p>Mobile number · {review.mobile || 'Answer required'}</p>
-            {review.advice && <p>{review.advice.tip}</p>}
+            {review.advice?.language === language && <p>{review.advice.tip}</p>}
             {review.files.map(file => <p key={file.id}>{file.document_type.replaceAll('_',' ')} · {file.original_filename}</p>)}
             {review.issues.map(issue => <p key={issue} role="alert">{issue}</p>)}
             {!review.issues.length && <label className="flex items-start gap-2">
@@ -632,6 +711,7 @@ export function IntakePanel({
   applicationId,
   onAccepted,
   documents,
+  language,
   ...reviewActions
 }: ReviewActions & {
   applicationId?: string | null;
@@ -639,6 +719,7 @@ export function IntakePanel({
   documents: () => void;
   language: SupportedLocale;
 }) {
+  const editCopy = changeCopy[language];
   const { profile } = useAuth();
   const {
     draft,
@@ -757,12 +838,13 @@ export function IntakePanel({
       {change ? (
         <div className="mt-4 space-y-3 text-sm">
           {[change,...change.others??[]].map(change=><div key={change.key}>
-          <p className="font-semibold">{change.label}</p>
-          <p>Check the proposed value, then choose Confirm and save or type CONFIRM in chat.</p>
-          <p className="break-words">Current · {change.key === 'dividend_bank_account' && change.before?.value ? '•••• ' + change.before.value.slice(-4) : change.key === 'date_of_birth' && change.before?.value ? displayDate(change.before.value) : change.before?.value || 'Blank'}</p>
-          <p className="break-words">Proposed · {change.key === 'dividend_bank_account' && !change.remove ? '•••• ' + change.value.slice(-4) : change.remove ? 'Remove from private draft' : change.key === 'date_of_birth' ? displayDate(change.value) : change.value}</p>
+          <p className="font-semibold">{fields.find(field => field.key === change.key)?.template?.label[language] ?? change.label}</p>
+          <p>{editCopy.review}</p>
+          <p className="break-words">{editCopy.current} · {change.key === 'dividend_bank_account' && change.before?.value ? '•••• ' + change.before.value.slice(-4) : change.key === 'date_of_birth' && change.before?.value ? displayDate(change.before.value) : change.before?.value || editCopy.blank}</p>
+          <p className="break-words">{editCopy.proposed} · {change.key === 'dividend_bank_account' && !change.remove ? '•••• ' + change.value.slice(-4) : change.remove ? 'Remove from private draft' : change.key === 'date_of_birth' ? displayDate(change.value) : change.value}</p>
           {change.key === 'date_of_birth' && <p>Dates use DD/MM/YYYY. Check against your NIC before confirming.</p>}
-          {change.key === 'full_legal_name' && (
+          {isProperNameField(change.key) && !change.remove && <p>{formCopy[language].review}</p>}
+          {change.key === 'full_legal_name' && language === 'en' && (
             <p>
               Use the full English name on your identity document. Confirming changes the draft and
               reopens related name checks. Your original evidence stays unchanged.
@@ -781,7 +863,7 @@ export function IntakePanel({
               show('Review');
             }}
           >
-            {change.remove ? 'Confirm removal' : 'Confirm and save'}
+            {change.remove ? editCopy.remove : editCopy.save}
           </Button>
           <Button
             variant="ghost"
@@ -790,7 +872,7 @@ export function IntakePanel({
               onAccepted();
             }}
           >
-            Cancel
+            {editCopy.cancel}
           </Button>
           {note && <p role="alert">{note}</p>}
         </div>
@@ -798,7 +880,7 @@ export function IntakePanel({
         <div className="space-y-3">
           <DraftStatus />
           <p>Use DD/MM/YYYY or YYYY-MM-DD. Check your date of birth against your NIC.</p>
-          {ready && <Details language="en" keys={['date_of_birth']} question />}
+          {ready && <Details language={language} keys={['date_of_birth']} question />}
         </div>
       ) : view === 'ClearDraft' ? (
         <div className="mt-3 grid gap-3 text-sm">
@@ -812,7 +894,7 @@ export function IntakePanel({
           </Button>
         </div>
       ) : view === 'Application' ? (
-        <ApplicationCard {...reviewActions} applicationId={applicationId} documents={documents} key={applicationId} />
+        <ApplicationCard language={language} {...reviewActions} applicationId={applicationId} documents={documents} key={applicationId} />
       ) : hasProposal ? (
         <div className="mt-3 space-y-3 text-sm">
           <p>
@@ -1008,7 +1090,7 @@ export function IntakePanel({
                           </p>
                         )}
                         {rows.length > 0 && (
-                          <Details language="en" keys={rows.map((field) => field.key)} />
+                          <Details language={language} keys={rows.map((field) => field.key)} />
                         )}
                         {Object.keys(batch).length > 1 && view !== 'Suggestions' && (
                           <Button size="sm" className="mt-3" onClick={() => add(batch, true)}>
@@ -1034,7 +1116,7 @@ export function IntakePanel({
                     ) ?? state.next;
                   return selected ? (
                     <Details
-                      language="en"
+                      language={language}
                       key={selected.key}
                       keys={[selected.key]}
                       question

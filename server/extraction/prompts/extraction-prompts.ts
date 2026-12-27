@@ -1,4 +1,4 @@
-import {extractionKeys} from '../../../src/lib/documents/universal';
+import {evidenceLanguage,extractionKeys} from '../../../src/lib/documents/universal';
 import { EXTRACTION_PROMPT_VERSION } from '../types';
 import { resolveFieldSpecsForDocument } from '../schemas/document-schemas';
 
@@ -68,7 +68,7 @@ export function buildStructuredTextExtractionPrompt(params: {
     .map((p) => {
       // Bound per-page text and delimit clearly as untrusted data
       const clipped = p.text.slice(0, 6000);
-      return `<untrusted_document_page number="${p.pageNumber}">\n${clipped}\n</untrusted_document_page>`;
+      return `Detected scripts: ${evidenceLanguage(clipped).join(',')}\n<untrusted_document_page number="${p.pageNumber}">\n${clipped}\n</untrusted_document_page>`;
     })
     .join('\n\n');
 

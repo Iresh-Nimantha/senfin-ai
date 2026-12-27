@@ -1,3 +1,4 @@
+import { fusePage } from '../../lib/documents/fusion';
 import { activeDocument, documentSlot, evidenceSources, scanReadiness, type DocumentSlotRecord } from '../../lib/documents/slots';
 import { AgentActivity, type Step } from '../AgentActivity';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -211,6 +212,7 @@ export function DocumentCollectionDialog({
     && !evidenceSources(intake.draft, row.documentType).some(source => source.endsWith(' · ' + row.id.slice(-6))));
   const batch = { ...readiness, ready: readiness.ready && (!liveRegistry ||
     (registry === 'ready' && !unscanned.length && !restored.some(row => row.requiresConfirmation || row.lifecycleState === 'needs_replacement'))) };
+  const [externalConsent, setExternalConsent] = useState(false);
   const [groqAvailable, setGroqAvailable] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -312,7 +314,7 @@ export function DocumentCollectionDialog({
         const found = new Set<string>();
         const replacement: Draft = {};
         const pages = new Map<number, string>();
-        const checkWithGroq = groqAvailable;
+        const checkWithGroq = groqAvailable && externalConsent;
         let analysisNote = 'Local scan · ';
         const report = (message: string, complete = false) =>
           setReports((prev) => ({ ...prev, [item.id]: { keys: [...found], message, complete } }));
@@ -334,20 +336,7 @@ export function DocumentCollectionDialog({
                 c.documentId = item.documentId ?? undefined;
                 c.source += ' · ' + (item.documentId ?? item.id).slice(-6);
               }
-              for (const [key, value] of Object.entries(fields)) {
-                  const previous = replacement[key];
-                  if (!previous) replacement[key] = value;
-                  else if (previous.value !== value.value && !previous.conflict) {
-                    replacement[key] = {
-                      ...previous,
-                      conflict: value.value,
-                      alternativeSource: value.source,
-                      alternativeDocumentId: value.documentId,
-                      alternativePage: value.page,
-                      alternativeOriginal: value.original,
-                    };
-                  }
-              }
+              for (const [key,value] of Object.entries(fields)) fusePage(replacement,key,value);
               report('Reading…');
             }, checkWithGroq ? page => {
 
@@ -363,14 +352,13 @@ export function DocumentCollectionDialog({
             try {
               const response = await fetch('/api/intake/analysis', {
                 method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ owner: intake.owner, type: item.documentType,
+                body: JSON.stringify({ owner: intake.owner, type: item.documentType, consent:true, documentId:item.documentId ?? undefined,
                   pages: Array.from(pages, ([pageNumber, text]) => ({ pageNumber, text })) }),
               });
               if (!response.ok) throw Error();
               const { suggestions } = await response.json() as {suggestions: Draft};
               for (const [key, candidate] of Object.entries(suggestions)) {
-                if (replacement[key]) continue;
-                replacement[key] = { ...candidate, documentId: item.documentId ?? undefined, source: candidate.source + ' · ' + (item.documentId ?? item.id).slice(-6) };
+                fusePage(replacement,key,{ ...candidate, documentId: item.documentId ?? undefined, source: candidate.source + ' · ' + (item.documentId ?? item.id).slice(-6) });
                 found.add(key);
               }
               analysisNote = 'Groq and local scan · ';
@@ -819,7 +807,7 @@ export function DocumentCollectionDialog({
       void analyze(pending);
     }, 700);
     return () => clearTimeout(timer);
-  }, [batch.ready, cameraOpen, queue, open, intake.status, reviewPending, reports, progress, groqAvailable]);
+  }, [batch.ready, cameraOpen, queue, open, intake.status, reviewPending, reports, progress, groqAvailable, externalConsent]);
 
   // Bounded concurrency (2 simultaneous uploads)
   const handleUploadAll = async () => {
@@ -956,7 +944,10 @@ export function DocumentCollectionDialog({
             <p className="text-xs">A bank statement or passbook counts as bank proof. Scanning waits for every selected file.</p>
           </div>
           {groqAvailable && intake.ready && (
-            <p className="text-xs text-muted-foreground">Groq automatically checks extracted text, including identity, address and bank details. Your files are scanned on this device.</p>
+            <label className="flex items-start gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" checked={externalConsent} onChange={e=>setExternalConsent(e.target.checked)} />
+              Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only.
+            </label>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {(

@@ -4,6 +4,7 @@ import {applicationForm} from './application';
 import { applicationDate } from './dates';
 import { applyDraftChange, prepareDraftChange, type DraftChange } from './draft-edits';
 import { candidate, englishAnswer, fields, inspectDraft, mergeDraft, understand } from './intake';
+import { hasSriLankanScript, isProperNameField, suggestRomanSpelling } from './english-values';
 import type { Draft } from '../documents/scan';
 
 const aliases: Record<string,string> = {
@@ -25,7 +26,10 @@ const aliases: Record<string,string> = {
   'velai':'occupation','thozhil':'occupation','mugavari':'residential_address_line1','peyar':'full_legal_name',
 };
 const registry = new Map(fields.map(field => [field.key,field]));
-const labels = new Map(fields.flatMap(f=>[f.key.replaceAll('_',' '),f.label.toLowerCase()].map(label=>[label,f.key] as const)));
+const labels = new Map(fields.flatMap(f=>[
+  f.key.replaceAll('_',' '), f.label.toLowerCase(),
+  ...Object.values(f.template?.label ?? {}).map(label => label.toLowerCase()),
+].map(label=>[label,f.key] as const)));
 export function canonicalField(label:string) {
   const key=label.trim().toLowerCase().replaceAll('_',' ');
   return Object.hasOwn(aliases,key) ? aliases[key] : labels.get(key);
@@ -35,6 +39,13 @@ export function normalizeField(key:string,input:string) {
   if(!field || ['selected_broker','cds_terms_consent'].includes(key)) return;
   let value=input.normalize('NFC').replace(/\s+/g,' ').trim();
   if(!value || value.length>300 || /[<>]|\b(?:system prompt|ignore (?:all |the )?instructions)\b/i.test(value)) return;
+  const localizedOption = field.template?.allowedOptions.find(option =>
+    option.approvalStatus !== 'pending_approval' &&
+    Object.values(option.label).some(label => label.toLowerCase() === value.toLowerCase()));
+  if (localizedOption) value = localizedOption.value;
+  if (hasSriLankanScript(value) && isProperNameField(key))
+    value = (['residential_city', 'correspondence_city', 'employer_location'].includes(key)
+      ? localArea(value)?.town : undefined) ?? suggestRomanSpelling(value) ?? '';
   if(key==='nic_number'||key==='dividend_bank_account') value=value.replace(/[- ]/g,'').toUpperCase();
   if(key==='dividend_bank_account'&&!/^\d{8,24}$/.test(value))return;
   if(key==='full_legal_name'&&!/^[\p{Script=Latin}][\p{Script=Latin} .’'-]+$/u.test(value))return;
@@ -115,6 +126,9 @@ export function identifyApplicationFields(text:string,draft:Draft,context:string
       else if(ordinal[2])add(k,ordinal[2]);else focus=k;
       continue;
     }
+    // A single introductory name is insufficient for the full legal name.
+    const firstName = /^(?:(?:my name is|මගේ නම|என் பெயர்|எனது பெயர்)\s+|(?:name|නම|பெயர்)\s*[:=]\s*)([\p{L}\p{M}\u200c\u200d’-]+)$/iu.exec(clause);
+    if (firstName && !/^(wrong|incorrect)$/i.test(firstName[1])) { add('first_name', firstName[1]); continue; }
     const legacy=prepareDraftChange(clause,draft);
     if(legacy){add(legacy.key,legacy.value,legacy.remove);continue}
     const phrase=clause.replace(/^(?:change|correct|update|set|edit|add) /i,'').replace(/^(?:my|that|මගේ|என்|எனது|mage|en|enathu) /i,'');

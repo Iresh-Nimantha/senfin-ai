@@ -1,4 +1,5 @@
-import {extractionKeys,universalFields} from './universal';
+import { fusePage, type EvidenceRef } from './fusion';
+import {applicantText,extractionKeys,universalFields} from './universal';
 import {normalizeField} from '../onboarding/application-tools';
 import { applicationDate } from '../onboarding/dates';
 import { bankHeader, recognizedLabels } from './observed-fields';
@@ -8,6 +9,7 @@ import { runDeterministicTextExtraction } from '../../../server/extraction/local
 import { resolveFieldSpecsForDocument } from '../../../server/extraction/schemas/document-schemas';
 
 export interface Candidate {
+  corroboration?: EvidenceRef[];
   value: string;
   original: string;
   source: string;
@@ -47,9 +49,10 @@ const keys: Record<string, string> = {
 };
 
 export function extractPage(type: string, text: string, page: number, confidence?: number): Draft {
-  text = text.normalize('NFC').replaceAll('：', ':');
+  text = applicantText(text);
   const isBank = ['bank_proof', 'bank_statement', 'bank_passbook', 'bank_confirmation'].includes(type);
-  if (isBank) text = bankHeader(text,page);
+  if (isBank || /^(?:transaction history|date\s+(?:description|particulars)|opening balance)/im.test(text))
+    text = bankHeader(text,page);
   const result = runDeterministicTextExtraction({
     documentType: type,
     pages: [{ pageNumber: page, text }],
@@ -127,7 +130,7 @@ export function groundedSuggestions(type: string, pages: TextPage[], fields: {
   const suggestions: Draft = {};
   const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
   for (const field of fields) {
-    if (!field.value || field.unreadable || field.uncertaintyReasons?.length || !field.supportingText) continue;
+    if (!field.value?.trim() || field.unreadable || field.uncertaintyReasons?.length || !field.supportingText) continue;
     const page = pages.find(p => p.pageNumber === field.sourcePage);
     const excerpt = normalize(field.supportingText);
     if (['bankMailingAddress','bank_mailing_address','residential_address_line1'].includes(field.fieldKey) && /\b(?:branch|bank|office) address\b/i.test(excerpt)) continue;
@@ -141,9 +144,13 @@ export function groundedSuggestions(type: string, pages: TextPage[], fields: {
         group.replace(/[ -]/g,'') === raw.replace(/[ -]/g,''))) continue;
     }
     for (const [key, item] of Object.entries(mapFields(type, [field], page.pageNumber, 70))) {
-      if (suggestions[key] || !item.value || !/^[\x20-\x7E\p{Script=Latin}’–—]+$/u.test(item.value)) continue;
-      if (key === 'dividend_bank_account' && !/^\d{8,30}$/.test(item.value)) continue;
-      suggestions[key] = { ...item, source: type + ' · Groq' };
+      if (!item.value || !/^[\x20-\x7E\p{Script=Latin}’–—]+$/u.test(item.value)) continue;
+      if (!extractionKeys.has(key)) continue;
+      if (key === 'dividend_bank_account' && !/^\d{8,24}$/.test(item.value)) continue;
+      if (key === 'residential_address_line1' && /\b(?:mailing|registered|correspondence|employer|office|branch|bank) address\b/i.test(excerpt)) continue;
+      if (key === 'registered_address' && type === 'tin_evidence') continue;
+      if (key === 'tin_number' && !/\b(?:tin|tax(?:payer)? identification)\b|බදු|வரி/i.test(excerpt)) continue;
+      fusePage(suggestions, key, { ...item, source: type + ' · Groq' });
     }
   }
   return suggestions;
@@ -172,7 +179,7 @@ export async function scanFile(
 ) {
   function remember(text: string, pageNumber: number) {
     if (!collectText) return;
-    const visible = type.startsWith('bank_') ? bankHeader(text,pageNumber) : text;
+    const visible = applicantText(bankHeader(text, type.startsWith('bank_') ? pageNumber : 1));
     if (visible.trim()) collectText({pageNumber, text: visible.slice(0, 4000)});
   }
   const signature = Array.from(new Uint8Array(await file.slice(0, 12).arrayBuffer()))
@@ -278,7 +285,11 @@ export async function scanFile(
           ((type === 'nic_front' && (!fields.full_legal_name || !fields.nic_number)) ||
            (type === 'nic_back' && !fields.residential_address_line1) ||
            (type.startsWith('bank_') && !fields.dividend_bank_account));
-        if (!Object.keys(fields).length || mixedPage) {
+        // A searchable header does not imply that embedded scans have a text layer.
+        const operations = text.trim() && !mixedPage ? await page.getOperatorList() : null;
+        const embeddedScan = operations?.fnArray.some(op => op === pdfjs.OPS.paintImageXObject ||
+          op === pdfjs.OPS.paintInlineImageXObject);
+        if (!Object.keys(fields).length || mixedPage || embeddedScan) {
           const base = page.getViewport({ scale: 1 });
           const viewport = page.getViewport({
             scale: Math.min(3, 2200 / Math.max(base.width, base.height)),

@@ -106,7 +106,7 @@ const INTENT_RULES: ReadonlyArray<{ intent: AgentIntentV2; pattern: RegExp }> = 
   { intent: 'extracted_information', pattern: /\b(extracted\s+(info|information|data|fields)|what\s+did\s+you\s+extract|read\s+from\s+my)\b/i },
   { intent: 'field_correction', pattern: /\b(correct|fix|edit|update|change)\s+(my\s+)?(name|address|field|detail|bank|nic|dob)\b/i },
   { intent: 'category_confirmation', pattern: /\b(confirm\s+(my\s+)?(category|details|section|info)|looks\s+correct)\b/i },
-  { intent: 'missing_information', pattern: /\b(missing\s+(info|information|fields?|details?|sections?)|incomplete|what\s+is\s+left)\b/i },
+  { intent: 'missing_information', pattern: /\b(missing\s+(info|information|fields?|details?|sections?)|incomplete|what (?:else )?(?:do i need to (?:complete|finish)|is missing)|what\s+is\s+left)\b/i },
   { intent: 'application_submission', pattern: /\b(submit\s+(my\s+)?application|ready\s+to\s+submit|finalize|send\s+application)\b/i },
   { intent: 'application_review', pattern: /\b(review\s+(my\s+)?application|summary\s+of\s+my\s+application|readiness\s+check)\b/i },
   { intent: 'application_status', pattern: /\b(application\s+status|my\s+status|check\s+(my\s+)?status|where\s+is\s+my\s+application|progress)\b/i },

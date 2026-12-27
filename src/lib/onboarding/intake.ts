@@ -1,3 +1,4 @@
+import { corroborate } from '../documents/fusion';
 import {areaCandidates,localArea} from './geography';
 import { normalizeSriLankanAddress } from '../../../server/reconciliation/address-normalizer';
 import { compareAccountHolderName } from '../../../server/reconciliation/account-holder-matcher';
@@ -26,7 +27,7 @@ const supplementary: Record<string, string> = {
     'employment_sector designation employer_location employer_address office_contact nature_of_business business_details other_business',
   financial: 'expected_annual_investment source_of_wealth',
   investment: 'investment_objective investment_strategy investment_purpose investment_experience investment_horizon',
-  tax_tin: 'tin_available taxpayer_name foreign_tax_id',
+  tax_tin: 'tin_available taxpayer_name foreign_tax_id tax_registered_address',
   compliance:
     'fatca_crs_obligations tax_residence dual_citizenship foreign_residency fatca_us_person pep_family_associate pep_close_associate pep_relationship',
   broker: 'selected_broker broker_branch adviser',
@@ -239,10 +240,14 @@ export function mergeDraft(previous: Draft, incoming: Draft, edit = false) {
   function merge(key: string, c: Candidate, replace = false) {
     const old = next[key];
     if (!replace && old?.value) {
+      if (old.value.toLowerCase() === c.value.toLowerCase()) {
+        next[key] = corroborate(old,c);
+        return;
+      }
       if (key === 'nic_number' && old.value !== c.value) {
         const left = decodeSriLankanNic(old.value);
         const right = decodeSriLankanNic(c.value);
-        if (left.ok && right.ok && (left.legacyAsTwelveDigits ?? left.normalizedNic) === (right.legacyAsTwelveDigits ?? right.normalizedNic)) return;
+        if (left.ok && right.ok && (left.legacyAsTwelveDigits ?? left.normalizedNic) === (right.legacyAsTwelveDigits ?? right.normalizedNic)) { next[key] = corroborate(old,c); return; }
       }
       if (!old.conflict && old.value.toLowerCase() !== c.value.toLowerCase())
         next[key] = {

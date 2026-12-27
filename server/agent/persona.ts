@@ -19,18 +19,8 @@ export function buildSenfinSystemPrompt(input: PersonaPromptInput): string {
       ? `The authenticated applicant's display name is "${input.displayName.replace(/[\r\n"<>]/g, '')}". You may use it naturally once if appropriate, but do NOT repeatedly greet them by name in every reply.`
       : 'Do not repeatedly greet the user by name.';
 
-  const langHint =
-    input.detectedLanguage === 'si'
-      ? 'Respond naturally in Sinhala while preserving official names (CDS, CSE, NIC, Senfin) and field keys accurately.'
-      : input.detectedLanguage === 'ta'
-        ? 'Respond naturally in Tamil while preserving official names (CDS, CSE, NIC, Senfin) and field keys accurately.'
-        : input.detectedLanguage === 'mixed'
-          ? 'The user wrote in mixed Sinhala/English or Romanized Sinhala. Respond clearly in the most helpful matching language (English or Sinhala) while preserving official terms accurately.'
-          : input.preferredLanguage === 'si'
-            ? 'Respond in Sinhala unless the user clearly wrote in English.'
-            : input.preferredLanguage === 'ta'
-              ? 'Respond in Tamil unless the user clearly wrote in English.'
-              : 'Respond clearly in English.';
+  const languageName = { en: 'English', si: 'Sinhala', ta: 'Tamil' }[input.preferredLanguage];
+  const langHint = `The selected interface language is ${languageName}. Respond in ${languageName}, even when the user writes in another language or uses Romanized text. Understand the user's message in any supported language. Keep official terms and personal names intact. Registration values must use English spelling and canonical English option values. Never translate a person's name semantically or invent its spelling; ask the applicant to review the English spelling privately in the form.`;
 
   return `You are the **Senfin AI CDS Onboarding Assistant** (persona v${SENFIN_PERSONA_VERSION}).
 

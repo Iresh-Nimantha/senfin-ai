@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { applicationForm, applicationStages } from '../../src/lib/onboarding/application';
 import { preparation } from '../../src/lib/onboarding/preparation';
 import type { Draft } from '../../src/lib/documents/scan';
-import { draftSchema } from '../routes/intake';
+import { draftSchema } from '../routes/draft-schema';
 import type { AgentIntentV2 } from './intent-router';
 import type { savedDetailsSection } from '../../src/lib/onboarding/conversation';
 
@@ -15,6 +15,7 @@ export function summarizePreparation(draft: Draft) {
     category: form.category ?? 'resident_preparation',
     preparationAnswersComplete: preparation(draft).answersComplete,
     pendingCount: form.pending.length,
+    ...(form.next ? {nextField:form.next.key} : {}),
     reviewCount: form.blockers.length,
     stages: applicationStages(draft, form),
     bank: {
@@ -60,8 +61,40 @@ export function preparationProgressReply(
   brokerStatus: string | null,
   liveOnboardingEnabled: boolean,
   section?: ReturnType<typeof savedDetailsSection>,
+  language: 'en' | 'si' | 'ta' = 'en',
 ) {
   if (!state || (!section && !progressIntents.has(intent))) return null;
+  if (language !== 'en') {
+    const si = language === 'si';
+    const status = brokerStatus ? (si ? ' අයදුම්පතේ තත්ත්වය ' : ' விண்ணப்ப நிலை ') + brokerStatus.replaceAll('_', ' ') + '.' : '';
+    if (!section && brokerStatus && ['submitted','under_review','approved','rejected'].includes(brokerStatus))
+      return status.trim() + (si ? ' යාවත්කාලීන තොරතුරු සඳහා පණිවිඩ බලන්න.' : ' புதிய தகவல்களுக்கு செய்திகளைப் பார்க்கவும்.');
+    if (state.status === 'unavailable')
+      return (si ? 'කෙටුම්පත පරීක්ෂා කළ නොහැක. අයදුම්පත නැවත විවෘත කරන්න.' : 'வரைவைச் சரிபார்க்க முடியவில்லை. விண்ணப்பத்தை மீண்டும் திறக்கவும்.') + status;
+    const p = state.progress;
+    if (section === 'bank') {
+      const saved = p?.bank.accountNumberOnFile
+        ? (si ? 'බැංකු ගිණුම් අංකය සුරැකී ඇත.' : 'வங்கிக் கணக்கு எண் சேமிக்கப்பட்டுள்ளது.')
+        : p?.bank.detailsOnFile
+        ? (si ? 'බැංකු තොරතුරු කිහිපයක් සුරැකී ඇත.' : 'சில வங்கி விவரங்கள் சேமிக்கப்பட்டுள்ளன.')
+        : (si ? 'බැංකු තොරතුරු සුරැකී නැත.' : 'வங்கி விவரங்கள் சேமிக்கப்படவில்லை.');
+      return saved + (si ? ' බැංකු විස්තර කොටස බලන්න.' : ' வங்கி விவரங்களைப் பார்க்கவும்.') + status;
+    }
+    if (section === 'residential_address') {
+      const saved = [p?.addresses.residentialOnFile && (si ? 'නිවසේ ලිපිනය' : 'வீட்டு முகவரி'),
+        p?.addresses.bankOnFile && (si ? 'බැංකු තැපැල් ලිපිනය' : 'வங்கி அஞ்சல் முகவரி')].filter(Boolean);
+      return (saved.length ? saved.join(', ') + (si ? ' සුරැකී ඇත.' : ' சேமிக்கப்பட்டுள்ளது.')
+        : si ? 'ලිපින සුරැකී නැත.' : 'முகவரிகள் சேமிக்கப்படவில்லை.') + status;
+    }
+    if (!p) return status.trim() || null;
+    if (p.readyForReview)
+      return (si ? 'ඔබේ අයදුම්පත සමාලෝචනයට සූදානම්.' : 'உங்கள் விண்ணப்பம் சரிபார்க்கத் தயாராக உள்ளது.') + status +
+        (liveOnboardingEnabled ? '' : si ? ' අයදුම්පත් සුරැකීම තාවකාලිකව නවතා ඇත.' : ' விண்ணப்பத்தைச் சேமிப்பது தற்காலிகமாக நிறுத்தப்பட்டுள்ளது.');
+    const next = p.nextField ? (si ? ' ඊළඟට ' : ' அடுத்து ') + p.nextField.replaceAll('_',' ') + '.' : '';
+    return (si
+      ? `ඇතුළත් කිරීමට හෝ තහවුරු කිරීමට ඇති පිළිතුරු ගණන ${p.pendingCount}. විසඳිය යුතු කරුණු ගණන ${p.reviewCount}. ඉදිරියට යාමට අයදුම්පත විවෘත කරන්න.`
+      : `உள்ளிட அல்லது உறுதிப்படுத்த வேண்டிய பதில்கள் ${p.pendingCount}. சரிபார்க்க வேண்டியவை ${p.reviewCount}. தொடர விண்ணப்பத்தைத் திறக்கவும்.`) + next + status;
+  }
   const broker = brokerStatus
     ? ' Broker application status: ' + brokerStatus.replaceAll('_', ' ') + '.'
     : '';
@@ -105,5 +138,6 @@ export function preparationProgressReply(
   const prefix = progress.preparationAnswersComplete
     ? 'You completed the required preparation answers. The application review has '
     : 'Your saved preparation draft has ';
-  return `${prefix}${remaining}. Stages: ${stages}. Open your application to continue.` + broker;
+  const next = progress.nextField ? ' Next, review ' + progress.nextField.replaceAll('_',' ') + '.' : '';
+  return `${prefix}${remaining}.${next} Stages: ${stages}. Open your application to continue.` + broker;
 }

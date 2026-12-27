@@ -1,5 +1,9 @@
 # Remaining production blockers
 
+## Phase 27 follow-up on 27 December 2026
+
+Keep the existing release hold. Verify live multi-user isolation, replacement, deletion and write rollback with authorized staging accounts. Confirm external document-processing approval and retention before enabling remote document intelligence. Validate OCR, ambiguous multilingual questions and evidence quality on a representative approved benchmark. Review reference publications and regulatory updates with Senfin. No approved live quote feed or trading execution exists. Complete the dependency advisory audit in an authorized environment. See [Phase 27 verification](phase-27-verification-report.md).
+
 ## Production access and staging checks on 26 December 2026
 
 **Hold deployment pending production access review.** Both client roles have full table grants on all 24 legacy tables. Aggregate query statistics since 17 December show five anonymous PostgREST reads of legacy tables. Documents had two calls. Audit events, consents and extracted fields had one each. The counters identify the database role and operation, without identifying the calling application or the contents of API responses. Identify these callers in the API logs and confirm they can tolerate denied access before deploying 0020. The production audit used metadata only.
@@ -41,6 +45,10 @@ Customer document processing, biometrics and official submission require separat
 The current run is recorded above. The previous report follows for historical context.
 
 ## Remaining production blockers
+
+## Phase 27 follow-up on 27 December 2026
+
+Keep the existing release hold. Verify live multi-user isolation, replacement, deletion and write rollback with authorized staging accounts. Confirm external document-processing approval and retention before enabling remote document intelligence. Validate OCR, ambiguous multilingual questions and evidence quality on a representative approved benchmark. Review reference publications and regulatory updates with Senfin. No approved live quote feed or trading execution exists. Complete the dependency advisory audit in an authorized environment. See [Phase 27 verification](phase-27-verification-report.md).
 
 ### Phase 24 release gates
 

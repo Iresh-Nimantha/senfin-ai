@@ -48,7 +48,7 @@ export const modelExtractedFieldSchema = z
 export const structuredTextExtractionOutputSchema = z
   .object({
     documentType: z.string().min(1).max(60),
-    fields: z.array(modelExtractedFieldSchema).max(30),
+    fields: z.array(modelExtractedFieldSchema).max(160),
     unreadableFields: z.array(z.string().max(80)).max(20).optional().default([]),
     missingFields: z.array(z.string().max(80)).max(20).optional().default([]),
     warnings: z.array(z.string().max(240)).max(15).optional().default([]),

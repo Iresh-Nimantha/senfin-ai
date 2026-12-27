@@ -8,7 +8,7 @@ export function documentSlot(type: string) {
 export function evidenceSources(draft: Draft, type: string) {
   const slot = documentSlot(type);
   return [...new Set(Object.values(draft)
-    .flatMap(field => [field.source, field.previousSource, field.alternativeSource])
+    .flatMap(field => [field.source, field.previousSource, field.alternativeSource, ...field.corroboration?.map(ref=>ref.source) ?? []])
     .filter((source): source is string => !!source && documentSlot(source.split(' · ')[0]) === slot))];
 }
 

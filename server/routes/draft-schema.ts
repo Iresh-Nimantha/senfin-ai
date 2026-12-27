@@ -8,6 +8,10 @@ export const draftSchema = z.record(
     .object({
       value,
       original: value,
+      corroboration: z.array(z.object({
+        source: z.string().max(140), page: z.number().int().min(1).max(10),
+        documentId: z.string().uuid().optional(),
+      }).strict()).max(40).optional(),
       source: z.string().max(140),
       documentId: z.string().uuid().optional(),
       alternativeDocumentId: z.string().uuid().optional(),

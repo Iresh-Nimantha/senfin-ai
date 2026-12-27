@@ -32,6 +32,7 @@ const core = [
   'fatca_crs_obligations',
 ];
 const excluded = new Set([
+  'tax_registered_address',
   'legal_name_si',
   'legal_name_ta',
   'legal_name_en',

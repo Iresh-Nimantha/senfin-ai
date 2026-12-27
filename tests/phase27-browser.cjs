@@ -1,6 +1,7 @@
 // Run against the local app with Playwright installed. Never uses real credentials.
 const { buildMinimalSyntheticPdf } = require('../server/extraction/evaluation.ts');
 const { draftSchema } = require('../server/routes/intake.ts');
+const {prepareApplicationUpdate, confirmApplicationUpdate} = require('../src/lib/onboarding/application-tools.ts');
 const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge' });
@@ -14,7 +15,7 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(20000);
     const owner = '11111111-1111-4111-8111-111111111111';
     let aiCalls = 0;
-    let state = { owner, revision: 0, payload: {} };
+    let state = { owner, revision: 0, applicationId:null, editable:true, ready:false, payload: {} };
     const guest = {
       sessionActive: false,
       acceptedCount: 0,
@@ -57,14 +58,22 @@ const { chromium } = require('playwright');
       if (url.pathname === '/api/intake/analysis') {
         if (req.method() === 'GET') return route.fulfill({json:{enabled:true}});
         const data = req.postDataJSON();
-        if (data.owner !== owner || data.pages.length !== 1) throw Error('Bad analysis request');
+        if (data.consent !== true || data.owner !== owner || data.pages.length !== 1) throw Error('Bad analysis request');
         aiCalls++;
         return route.fulfill({json:{suggestions:{}}});
       }
-      if (url.pathname === '/api/intake' && req.method() === 'PUT') {
-        state = req.postDataJSON();
-        draftSchema.parse(state.payload);
+      if (url.pathname === '/api/intake/prepare') {
+        const data=req.postDataJSON();
+        return route.fulfill({json:{...prepareApplicationUpdate(data.text,state.payload,data.context),revision:state.revision,applicationId:null}});
+      }
+      if (url.pathname === '/api/intake' && ['PATCH','PUT'].includes(req.method())) {
+        const data=req.postDataJSON();
+        if(data.revision!==state.revision || data.owner!==owner) return route.fulfill({status:409});
+        state.payload=draftSchema.parse(req.method()==='PUT'?data.payload:
+          confirmApplicationUpdate(state.payload,prepareApplicationUpdate(data.text,state.payload,data.context).changes));
         state.revision++;
+        const event={type:'application.updated',revision:state.revision,applicationId:null};
+        return route.fulfill({contentType:'text/event-stream',body:'event: application.updated\ndata: '+JSON.stringify(event)+'\n\n'});
       }
       const json =
         {
@@ -104,9 +113,12 @@ const { chromium } = require('playwright');
     await button('Add documents').last().click();
     const pdf = buildMinimalSyntheticPdf([{ lines: ['Bank name: Test Bank','Account holder: Test Applicant','Account number: 0012345678'] }]);
     const upload = name => page.locator('input[aria-label="Bank statement"]').setInputFiles({name, mimeType:'application/pdf', buffer:pdf});
+    const permission=page.getByRole('checkbox',{name:/Allow Groq/});
+    if (await permission.isChecked()) throw Error('External analysis must default to off');
+    await permission.check();
     await upload('bank.pdf');
     await page.getByText('Documents ready · 1 of 3').waitFor();
-    if (await button('Scan all documents').isEnabled()) throw Error('Partial scan allowed');
+    if (aiCalls || await button('Scan all documents').count() && await button('Scan all documents').isEnabled()) throw Error('Partial scan allowed');
     const addCard = async (side, lines) => page.locator('input[aria-label="NIC (' + side + ')"]').setInputFiles({
       name: side + '.pdf', mimeType:'application/pdf', buffer:buildMinimalSyntheticPdf([{lines}]),
     });
@@ -148,7 +160,7 @@ const { chromium } = require('playwright');
     await button('Add documents').last().click();
     await button('Replace Bank statement').waitFor();
     if (aiCalls !== 3) throw Error('Expected automatic analysis for each document');
-    if (await page.getByRole('checkbox', {name:/Also send extracted text/}).count()) throw Error('Unexpected Groq checkbox');
+    await permission.check();
     await upload('replacement.pdf');
     await page.getByRole('dialog').waitFor({state:'hidden',timeout:90000});
     if (aiCalls !== 4) throw Error('Expected exactly one analysis request');
