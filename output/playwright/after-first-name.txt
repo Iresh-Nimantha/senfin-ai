@@ -1,0 +1,36 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "Messages"
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - region "Confirm your change":
+    - heading "Confirm your change" [level=2]
+    - button "Back to chat"
+    - paragraph: First name
+    - paragraph: Check the proposed value, then choose Confirm and save or type CONFIRM in chat.
+    - paragraph: Current · Blank
+    - paragraph: Proposed · Iresh
+    - paragraph: Check the English suggestion and confirm the spelling.
+    - button "Confirm and save"
+    - button "Cancel"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

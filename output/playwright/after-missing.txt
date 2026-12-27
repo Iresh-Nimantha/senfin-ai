@@ -1,0 +1,59 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "Messages"
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - region "What’s still needed":
+    - heading "What’s still needed" [level=2]
+    - button "Back to chat"
+    - list "Registration progress":
+      - listitem: 1 Verify
+      - listitem: 2 Add documents
+      - listitem: 3 Review details
+      - listitem: 4 Complete application
+    - status: Saved
+    - list:
+      - listitem: NIC number
+      - listitem: Full legal name (as per NIC / Passport)
+      - listitem: Date of birth
+      - listitem: Residential street address
+      - listitem: Town / city
+      - listitem: Is your correspondence address the same as your residential address?
+      - listitem: Settlement / dividend bank
+      - listitem: Account holder name
+      - listitem: Account number
+      - listitem: Employer name
+      - listitem: Primary source of funds
+      - listitem: Are you a tax resident in any country outside Sri Lanka?
+      - listitem: Politically Exposed Person (PEP) declaration
+      - listitem: Do you consider yourself a US person under FATCA?
+      - listitem: Are you related to a politically exposed person?
+      - listitem: Are you closely connected to a PEP socially or professionally?
+      - listitem: 3 core documents without saved scan details
+      - listitem: Staff identity review and consent
+    - button "Fill my application"
+    - button "Continue"
+    - button "Review my details"
+    - button "Check progress"
+    - button "Add documents"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

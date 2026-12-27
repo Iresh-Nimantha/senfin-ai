@@ -51,6 +51,16 @@ const changeCopy = {
     current: 'தற்போதைய பதில்', proposed: 'பரிந்துரை', save: 'உறுதிப்படுத்திச் சேமிக்கவும்', cancel: 'ரத்து செய்', remove: 'நீக்குவதை உறுதிப்படுத்தவும்', blank: 'காலி' },
 };
 
+function RegistrationSteps({step,language}:{step:number;language:SupportedLocale}){
+  const labels={
+    en:['Verify','Add documents','Review details','Complete application'],
+    si:['තහවුරු කරන්න','ලේඛන එක් කරන්න','තොරතුරු බලන්න','අයදුම්පත සම්පූර්ණ කරන්න'],
+    ta:['சரிபார்க்கவும்','ஆவணங்களைச் சேர்க்கவும்','விவரங்களைப் பார்க்கவும்','விண்ணப்பத்தை முடிக்கவும்']
+  }[language];
+  return <ol className="registration-steps" aria-label="Registration progress">{labels.map((name,i)=>
+    <li key={name} aria-current={i===step?'step':undefined}><span>{i+1}</span>{name}</li>)}</ol>
+}
+
 function EvidenceCheck() {
   const { draft } = useIntake();
   const check = evidenceChecks(draft);
@@ -80,6 +90,18 @@ export function DraftStatus() {
       )}
     </span>
   );
+}
+
+function sensitiveField(key:string){
+  return [
+          'nic_number',
+          'dividend_bank_account',
+          'tin_number',
+          'passport_number',
+          'foreign_tax_id',
+          'existing_cds_details',
+          'us_tin',
+        ].includes(key) || /(?:_id_number|passport_number|existing_cds_(?:prefix|suffix))$/.test(key);
 }
 
 function Details({
@@ -116,15 +138,7 @@ function Details({
       {rows.map((f) => {
         const item = draft[f.key] ?? suggestion,
           value = item?.value ?? '';
-        const sensitive = [
-          'nic_number',
-          'dividend_bank_account',
-          'tin_number',
-          'passport_number',
-          'foreign_tax_id',
-          'existing_cds_details',
-          'us_tin',
-        ].includes(f.key) || /(?:_id_number|passport_number|existing_cds_(?:prefix|suffix))$/.test(f.key);
+        const sensitive = sensitiveField(f.key);
         const hidden = sensitive && Boolean(value) && !revealed.includes(f.key);
         const label = f.template?.label[language] ?? f.label;
         const choiceLabel = (o: { value: string; label: string }) =>
@@ -308,9 +322,14 @@ function Details({
                 {item.corroboration?.map((ref,index)=><p key={index}>Also found in {ref.source.replaceAll('_',' ')} · page {ref.page}</p>)}
               </details>
             )}
+            {item?.conflict && hidden && <p role="alert">Different values found · ••••{value.slice(-4)} and ••••{item.conflict.slice(-4)}. Reveal to compare.</p>}
             {item?.conflict && !hidden && (
               <div className="break-words rounded-lg bg-muted p-2">
-                Also found in {item.alternativeSource?.replaceAll('_', ' ')} · {item.conflict}
+                <strong>{f.key==='occupation'?'Which occupation is current?':f.key==='residential_address_line1'?'Which is your current residential address?':'Which answer matches your documents?'}</strong>
+                <div className="grid gap-2 py-3 sm:grid-cols-2">
+                  {[[item.source,value],[item.alternativeSource,item.conflict]].map(([source,answer],i)=>
+                    <div className="rounded-xl border bg-surface p-3" key={i}><small>{source?.split(' · ')[0].replaceAll('_',' ')}</small><p>{answer}</p></div>)}
+                </div>
                 <Button
                   size="sm"
                   variant="outline"
@@ -468,7 +487,7 @@ function ApplicationCard({ language, applicationId, documents, live, brokerStatu
   const [editing, edit] = useState('');
   const { profile } = useAuth();
   const { context } = useAuth();
-  const [showOptional, setShowOptional] = useState(true);
+  const [showOptional, setShowOptional] = useState(false);
   const options = new Map(form.rows.map(row => [row.key, optionalAnswer(row, draft,
     profile?.emailVerified ? profile.email : null)]));
   const suggestions = [...options.values()].filter(option => option?.kind === 'suggestion').length;
@@ -533,7 +552,7 @@ function ApplicationCard({ language, applicationId, documents, live, brokerStatu
   }
   return (
     <section lang="en" className="mt-4 grid gap-4 text-sm">
-      <p>
+      <p className="text-muted-foreground">
         English application · {Object.keys(form.details).length} accepted answers. Your private draft
         saves separately from the broker application.
       </p>
@@ -545,16 +564,11 @@ function ApplicationCard({ language, applicationId, documents, live, brokerStatu
       )}
       <EvidenceCheck />
       <DraftStatus />
-      <ol aria-label="Application stages" className="grid gap-1 rounded-xl border p-3">
-        {stages.map((stage) => (
-          <li key={stage.label} className="flex justify-between gap-2">
-            <span>{stage.label}</span>
-            <span className="text-right text-xs text-muted-foreground">
-              {stage.complete ? 'Complete' : stage.remaining ? `${stage.remaining} to review` : 'Pending'}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <RegistrationSteps language={language} step={review || form.ready ? 3 : stages[0].remaining ? 1 : 2}/>
+      {!review && <div className="flex flex-wrap items-center justify-between gap-3">
+        <strong>{form.pending.length} answers to check</strong>
+        <button className="underline" onClick={()=>show('Missing')}>What’s missing?</button>
+      </div>}
       <label className="grid gap-1 font-medium">
         CDS account category
         <select className="min-h-10 rounded-lg border bg-background px-3 font-normal" value={form.category ?? ''}
@@ -604,12 +618,12 @@ function ApplicationCard({ language, applicationId, documents, live, brokerStatu
       ))}
       {Array.from(new Set(form.rows.map((r) => r.group))).map((group) => {
         const rows = form.rows.filter((r) => r.group === group && (r.needed || r.value ||
-          (!review && (showOptional || ['mobile_number','communication_method'].includes(r.key)))));
+          (!review && (showOptional || options.get(r.key)?.kind==='suggestion' || ['mobile_number','communication_method'].includes(r.key)))));
         if (!rows.length) return null;
         return (
-          <details key={group} className="rounded-xl border p-3" open={!!review || rows.some(r => (!!r.value && !r.accepted) || options.get(r.key)?.kind === 'suggestion') || undefined}>
+          <details key={group} className="answer-section rounded-xl border px-4" open={!!review || rows.some(r => options.get(r.key)?.kind === 'suggestion') || undefined}>
             <summary className="cursor-pointer font-medium capitalize">
-              {group.replaceAll('_', ' ')} · {rows.filter(r => r.accepted || options.get(r.key)?.kind === 'omitted').length}/{rows.length} reviewed
+              {({tax_tin:'Tax information',bank:'Bank details',personal:'Personal details',financial:'Financial details',compliance:'Declarations'} as Record<string,string>)[group] ?? group.replaceAll('_', ' ')} · {rows.filter(r => r.accepted || options.get(r.key)?.kind === 'omitted').length}/{rows.length} reviewed
             </summary>
             {rows.map((r) => {
               const option = options.get(r.key);
@@ -739,6 +753,8 @@ export function IntakePanel({
   const reducedMotion = useReducedMotion();
   const [text, setText] = useState('');
   const [role, setRole] = useState('');
+  const [editingEvidence,setEditingEvidence]=useState('');
+  useEffect(()=>setEditingEvidence(''),[view]);
   const [workStatus, setWorkStatus] = useState('');
   const [note, setNote] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -779,7 +795,7 @@ export function IntakePanel({
   return (
     <section
       aria-labelledby="intake-heading"
-      className="mx-auto my-5 w-full max-w-2xl rounded-2xl border border-border bg-surface p-4 sm:p-6"
+      className="application-workspace mx-auto w-full max-w-[960px] bg-surface p-4 sm:my-6 sm:rounded-3xl sm:border sm:p-8"
     >
       <div className="flex items-start justify-between gap-3">
         <h2
@@ -792,7 +808,7 @@ export function IntakePanel({
             ? 'Confirm your change'
             : view === 'BirthDate' ? 'Date of birth'
             : view === 'Application'
-              ? 'CDS application'
+              ? scanReady ? 'Your information is ready to review' : 'CDS application'
               : view === 'ClearDraft'
                 ? 'Clear your application draft?'
                 : view === 'Complete' && complete
@@ -819,7 +835,7 @@ export function IntakePanel({
             show('');
           }}
         >
-          Close
+          {{en:"Back to chat",si:"සංවාදයට",ta:"உரையாடலுக்கு"}[language]}
         </Button>
       </div>
 
@@ -926,21 +942,7 @@ export function IntakePanel({
         </div>
       ) : (
         <>
-          <ol aria-label="Registration progress" className="my-4 grid grid-cols-4 text-center text-xs">
-            {['Verify', 'Prepare', 'Complete', 'Submit'].map((label, index) => (
-              <li
-                key={label}
-                aria-current={index === step ? 'step' : undefined}
-                className={
-                  index === step
-                    ? 'border-t-2 border-primary pt-2 font-semibold'
-                    : 'border-t-2 border-border pt-2 text-muted-foreground'
-                }
-              >
-                {label}
-              </li>
-            ))}
-          </ol>
+          <RegistrationSteps step={step} language={language}/>
           <DraftStatus />
           {ready && (
             <div className="mt-4 space-y-4">
@@ -1057,7 +1059,7 @@ export function IntakePanel({
                     const needsReview = rows.filter((field) => field.status !== 'Confirmed').length;
                     const batch = confirmationBatch(
                       draft,
-                      rows.map((field) => field.key),
+                      rows.filter(field=>!sensitiveField(field.key) && !field.template?.isComplianceQuestion && !/legal_name|date_of_birth/.test(field.key)).map((field) => field.key),
                     );
                     return (
                       <details
@@ -1089,9 +1091,23 @@ export function IntakePanel({
                             No saved answers in this section yet.
                           </p>
                         )}
-                        {rows.length > 0 && (
-                          <Details language={language} keys={rows.map((field) => field.key)} />
-                        )}
+                        {rows.map(field=>{
+                          const item=draft[field.key];
+                          if (!item?.value && !item?.conflict) return null;
+                          const masked=sensitiveField(field.key);
+                          const open=editingEvidence===field.key;
+                          return <div key={field.key} className="border-t py-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0 break-words">
+                                <p className="text-sm text-muted-foreground">{field.template?.label[language] ?? field.label}</p>
+                                <strong>{masked?'•••• '+item.value.slice(-4):item.value}</strong>
+                                <p className="text-sm">{field.status==='Conflict'?'Compare answers':field.status==='Confirmed'?'Confirmed':'Review needed'}</p>
+                              </div>
+                              {field.status!=='Conflict' && <Button variant="outline" onClick={()=>setEditingEvidence(open?'':field.key)} aria-expanded={open}>{open?'Close':'Review'}</Button>}
+                            </div>
+                            {(open || field.status==='Conflict') && <Details language={language} keys={[field.key]} />}
+                          </div>
+                        })}
                         {Object.keys(batch).length > 1 && view !== 'Suggestions' && (
                           <Button size="sm" className="mt-3" onClick={() => add(batch, true)}>
                             Confirm these {Object.keys(batch).length} answers
@@ -1134,7 +1150,7 @@ export function IntakePanel({
                   {state.questions
                     .filter((field) => field.status === 'Missing')
                     .map((field) => (
-                      <li key={field.key}>{field.label}</li>
+                      <li key={field.key}><button className="text-left font-medium text-primary underline-offset-4 hover:underline" onClick={()=>show('Question:'+field.key)}>{field.template?.label[language] ?? field.label} →</button></li>
                     ))}
                   {state.gaps.conflicts.length > 0 && (
                     <li>{state.gaps.conflicts.length} conflicting answers to check</li>

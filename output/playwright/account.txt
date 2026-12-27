@@ -1,0 +1,16 @@
+- menu "Open account menu":
+  - paragraph: Iresh Silva
+  - paragraph: iresh@example.invalid · Verified
+  - paragraph: Phone not verified
+  - separator
+  - group:
+    - text: Display language
+    - menuitem "English Selected"
+    - menuitem "සිංහල"
+    - menuitem "தமிழ்"
+  - separator
+  - menuitem "Switch to dark mode"
+  - menuitem "Profile settings"
+  - menuitem "Privacy settings"
+  - separator
+  - menuitem "Log out"

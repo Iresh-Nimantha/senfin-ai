@@ -1,0 +1,12 @@
+- dialog "Senfin messages":
+  - heading "Senfin messages" [level=2]
+  - text: Application · submitted
+  - button "Correction requests"
+  - article:
+    - paragraph: Senfin · 26/12/2026, 12:30:00
+    - paragraph: Thank you for submitting your application. We will contact you here if we need more information.
+  - textbox "Reply to Senfin":
+    - /placeholder: Write a private reply to Senfin
+  - button "Send reply" [disabled]
+  - status
+  - button "Close dialog"

@@ -1,0 +1,159 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - img "Senfin"
+  - paragraph: senfin.
+  - paragraph: Your intelligent investment assistant
+  - heading "Hello, Iresh Silva." [level=2]
+  - paragraph: Continue from your saved details.
+  - group "Suggested actions":
+    - button "Review answers"
+    - button "What’s missing?"
+    - button "Bank details"
+    - button "Check addresses"
+  - button "Continue your application"
+  - group "Language":
+    - button "English" [pressed]
+    - button "සිංහල"
+    - button "தமிழ்"
+  - region "CDS application":
+    - heading "CDS application" [level=2]
+    - button "Close"
+    - paragraph: English application · 27 accepted answers. Your private draft saves separately from the broker application.
+    - paragraph: iresh@example.invalid · +94000000000
+    - paragraph: Occupation will use your stated status · student
+    - paragraph: Broker · Senfin Securities Limited
+    - paragraph: Legal name and bank holder · Names match
+    - paragraph: Residential address · 12 First Road
+    - status: Saved
+    - list "Application stages":
+      - listitem: Document extraction 3 to review
+      - listitem: Personal and account details Complete
+      - listitem: Address and bank details Complete
+      - listitem: Work and investment Complete
+      - listitem: Tax and declarations Complete
+      - listitem: Application review Complete
+    - text: CDS account category
+    - combobox "CDS account category" [disabled]:
+      - option "Choose an account category" [disabled] [selected]
+      - option "Resident Individual"
+      - option "Non-Resident / Foreign Individual"
+      - option "Local Company"
+      - option "Margin Account"
+    - status: Answers ready for review
+    - group: Document checklist
+    - button "Add documents for this application"
+    - button "Messages"
+    - paragraph: Optional details · 6 suggested from your answers. Confirm a value, edit it or leave it out. Omitted details are excluded from the application.
+    - checkbox "Show optional fields" [checked]
+    - text: Show optional fields
+    - group:
+      - text: personal · 5/5 reviewed
+      - paragraph: Full legal name (as per NIC / Passport)
+      - text: Iresh Silva
+      - paragraph: NIC number
+      - text: "199000100001"
+      - paragraph: Date of birth
+      - text: 1 January 1990
+      - paragraph: Gender
+      - text: male
+      - paragraph: Nationality
+      - text: Sri Lankan
+    - group:
+      - text: residential address · 3/3 reviewed
+      - paragraph: Residential street address
+      - text: 12 First Road
+      - paragraph: Town / city
+      - text: Colombo
+      - paragraph: Does your residential address match the NIC?
+      - text: "Yes"
+    - group:
+      - text: correspondence address · 1/1 reviewed
+      - paragraph: Is your correspondence address the same as your residential address?
+      - text: Yes, same as residential address
+    - group:
+      - text: bank · 6/6 reviewed
+      - paragraph: Settlement / dividend bank
+      - text: Test Bank
+      - paragraph: Bank branch
+      - text: Central
+      - paragraph: Account holder name
+      - text: Iresh Silva
+      - paragraph: Account number
+      - text: "001234567812345"
+      - paragraph: Branch code
+      - text: "001"
+      - paragraph: Bank account type
+      - text: Savings
+    - group:
+      - text: employment · 1/1 reviewed
+      - paragraph: Employment status and occupation
+      - text: Student
+    - group:
+      - text: financial · 1/1 reviewed
+      - paragraph: Primary source of funds
+      - text: Savings
+    - group:
+      - text: tax tin · 2/2 reviewed
+      - paragraph: Are you a tax resident in any country outside Sri Lanka?
+      - text: "No"
+      - paragraph: Do you have a TIN?
+      - text: "No"
+    - group:
+      - text: compliance · 2/2 reviewed
+      - paragraph: Politically Exposed Person (PEP) declaration
+      - text: "No"
+      - paragraph: Do you have FATCA or CRS obligations?
+      - text: "no"
+    - group:
+      - text: account · 3/3 reviewed
+      - paragraph: Are you opening this account for yourself?
+      - text: "Yes"
+      - paragraph: Residency
+      - text: Resident
+      - paragraph: Do you already have a CDS account?
+      - text: "No"
+    - group:
+      - text: investment · 1/1 reviewed
+      - paragraph: Investment objective
+      - text: Long-term savings
+    - group:
+      - text: broker · 1/1 reviewed
+      - paragraph: Selected broker
+      - text: Senfin Securities Limited
+    - heading "Review your answers and documents" [level=3]
+    - paragraph: Contact email · iresh@example.invalid
+    - paragraph: Mobile number · 0771234567
+    - paragraph: nic front · 0.jpg
+    - paragraph: nic back · 1.jpg
+    - paragraph: bank proof · 2.jpg
+    - paragraph: selfie · 3.jpg
+    - checkbox "I confirm that the information and documents are accurate and complete. I consent to Senfin Securities Limited processing my personal details and documents for CDS application review. I request broker review of this application." [checked]
+    - text: I confirm that the information and documents are accurate and complete. I consent to Senfin Securities Limited processing my personal details and documents for CDS application review. I request broker review of this application.
+    - button "Submit"
+    - button "Back to editing"
+    - status
+    - button "Back to document review"
+- button "Scroll to bottom"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

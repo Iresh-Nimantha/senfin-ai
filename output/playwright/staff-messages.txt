@@ -1,0 +1,128 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Messages
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Messages" [level=1]
+  - paragraph: Manage private conversations with applicants.
+  - img
+  - text: PRIVATE INBOX
+  - heading "Application conversations" [level=2]
+  - button "Announcement":
+    - img
+    - text: Announcement
+  - button "AP Amara Perera SF-2026-1048":
+    - text: AP
+    - strong: Amara Perera
+    - text: SF-2026-1048
+    - img
+  - button "KF Kasun Fernando SF-2026-1047":
+    - text: KF
+    - strong: Kasun Fernando
+    - text: SF-2026-1047
+    - img
+  - button "NS Nethmi Silva SF-2026-1046":
+    - text: NS
+    - strong: Nethmi Silva
+    - text: SF-2026-1046
+    - img
+  - button "DJ Dinesh Jayasinghe SF-2026-1045":
+    - text: DJ
+    - strong: Dinesh Jayasinghe
+    - text: SF-2026-1045
+    - img
+  - button "SR Savin Rodrigo SF-2026-1044":
+    - text: SR
+    - strong: Savin Rodrigo
+    - text: SF-2026-1044
+    - img
+  - button "IF Ishara Fernando SF-2026-1043":
+    - text: IF
+    - strong: Ishara Fernando
+    - text: SF-2026-1043
+    - img
+  - button "TW Tharindu Wickramasinghe SF-2026-1042":
+    - text: TW
+    - strong: Tharindu Wickramasinghe
+    - text: SF-2026-1042
+    - img
+  - button "DA Dilini Abeysekera SF-2026-1041":
+    - text: DA
+    - strong: Dilini Abeysekera
+    - text: SF-2026-1041
+    - img
+  - button "RG Ruwan Gunasekara SF-2026-1040":
+    - text: RG
+    - strong: Ruwan Gunasekara
+    - text: SF-2026-1040
+    - img
+  - button "SR Shalini Rajan SF-2026-1039":
+    - text: SR
+    - strong: Shalini Rajan
+    - text: SF-2026-1039
+    - img
+  - button "MS Malith Samarasinghe SF-2026-1038":
+    - text: MS
+    - strong: Malith Samarasinghe
+    - text: SF-2026-1038
+    - img
+  - button "AK Anjali Kumar SF-2026-1037":
+    - text: AK
+    - strong: Anjali Kumar
+    - text: SF-2026-1037
+    - img
+  - button "CD Chamari Dias SF-2026-1036":
+    - text: CD
+    - strong: Chamari Dias
+    - text: SF-2026-1036
+    - img
+  - button "NS Nuwan Silva SF-2026-1035":
+    - text: NS
+    - strong: Nuwan Silva
+    - text: SF-2026-1035
+    - img
+  - text: Demo workspace · Synthetic data Senfin Securities Limited

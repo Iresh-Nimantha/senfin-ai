@@ -1,0 +1,180 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - button "Open navigation":
+    - img
+  - strong: Overview
+  - text: Staging
+  - button:
+    - img
+  - button "Notifications":
+    - img
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Overview" [level=1]
+  - paragraph: Monitor applications and manage your review workload.
+  - img
+  - combobox "Overview period":
+    - option "Last 7 days"
+    - option "Last 30 days" [selected]
+    - option "All time"
+  - img
+  - text: PIPELINE ACTIVITY
+  - heading "Application pipeline" [level=2]
+  - paragraph: Track the flow of applications through your review desk.
+  - text: Last 7 days
+  - img
+  - img "Applications submitted over the last seven days"
+  - text: Mon Wed Fri Sun
+  - button "Submitted 05 Awaiting review":
+    - img
+    - text: Submitted
+    - strong: "05"
+    - text: Awaiting review
+    - img
+  - button "In review 03 Being reviewed":
+    - img
+    - text: In review
+    - strong: "03"
+    - text: Being reviewed
+    - img
+  - button "Needs attention 01 Priority checks":
+    - img
+    - text: Needs attention
+    - strong: "01"
+    - text: Priority checks
+    - img
+  - button "Approved 04 Review complete":
+    - img
+    - text: Approved
+    - strong: "04"
+    - text: Review complete
+    - img
+  - img
+  - text: REVIEW WORKFLOW
+  - heading "Application queue" [level=2]
+  - button "All applications"
+  - button "Submitted"
+  - button "In review"
+  - table:
+    - rowgroup:
+      - row "Applicant Status Risk Open":
+        - columnheader "Applicant"
+        - columnheader "Status"
+        - columnheader "Risk"
+        - columnheader "Open"
+    - rowgroup:
+      - row "AP Amara Perera SF-2026-1048 Submitted Low Open SF-2026-1048":
+        - cell "AP Amara Perera SF-2026-1048":
+          - text: AP
+          - strong: Amara Perera
+          - text: SF-2026-1048
+        - cell "Submitted"
+        - cell "Low"
+        - cell "Open SF-2026-1048":
+          - button "Open SF-2026-1048":
+            - img
+      - row "KF Kasun Fernando SF-2026-1047 In review Medium Open SF-2026-1047":
+        - cell "KF Kasun Fernando SF-2026-1047":
+          - text: KF
+          - strong: Kasun Fernando
+          - text: SF-2026-1047
+        - cell "In review"
+        - cell "Medium"
+        - cell "Open SF-2026-1047":
+          - button "Open SF-2026-1047":
+            - img
+      - row "NS Nethmi Silva SF-2026-1046 Submitted High Open SF-2026-1046":
+        - cell "NS Nethmi Silva SF-2026-1046":
+          - text: NS
+          - strong: Nethmi Silva
+          - text: SF-2026-1046
+        - cell "Submitted"
+        - cell "High"
+        - cell "Open SF-2026-1046":
+          - button "Open SF-2026-1046":
+            - img
+      - row "DJ Dinesh Jayasinghe SF-2026-1045 In review Low Open SF-2026-1045":
+        - cell "DJ Dinesh Jayasinghe SF-2026-1045":
+          - text: DJ
+          - strong: Dinesh Jayasinghe
+          - text: SF-2026-1045
+        - cell "In review"
+        - cell "Low"
+        - cell "Open SF-2026-1045":
+          - button "Open SF-2026-1045":
+            - img
+      - row "SR Savin Rodrigo SF-2026-1044 Submitted Medium Open SF-2026-1044":
+        - cell "SR Savin Rodrigo SF-2026-1044":
+          - text: SR
+          - strong: Savin Rodrigo
+          - text: SF-2026-1044
+        - cell "Submitted"
+        - cell "Medium"
+        - cell "Open SF-2026-1044":
+          - button "Open SF-2026-1044":
+            - img
+  - button "Show more applications":
+    - text: Show more applications
+    - img
+  - complementary:
+    - img
+    - text: AI ASSISTED
+    - heading "Review brief" [level=2]
+    - paragraph: A quick read of your active review queue.
+    - button "1 priority application Check flagged evidence":
+      - img
+      - strong: 1 priority application
+      - text: Check flagged evidence
+      - img
+    - button "3 confidence checks Review extracted fields":
+      - img
+      - strong: 3 confidence checks
+      - text: Review extracted fields
+      - img
+    - button "5 awaiting review Start the next review":
+      - img
+      - strong: 5 awaiting review
+      - text: Start the next review
+      - img
+    - button "Open review assistant":
+      - img
+      - text: Open review assistant
+      - img
+    - img
+    - text: Staff decisions remain manual
+  - text: Demo workspace · Synthetic data Senfin Securities Limited

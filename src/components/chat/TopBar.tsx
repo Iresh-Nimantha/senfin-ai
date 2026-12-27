@@ -156,6 +156,7 @@ export function TopBar({
           </span>
         )}
 
+        {isAuthenticated && onOpenMessages && <button className="min-h-11 rounded-xl px-3 text-sm font-medium hover:bg-muted" onClick={onOpenMessages}>{{en:'Messages',si:'පණිවිඩ',ta:'செய்திகள்'}[language]}</button>}
         {showNotificationBell && (
           <NotificationBell
             notifications={notifications}

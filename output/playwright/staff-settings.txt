@@ -1,0 +1,64 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Settings
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Settings" [level=1]
+  - paragraph: Manage your workspace connection and staff session.
+  - img
+  - text: WORKSPACE SETTINGS
+  - heading "Connection & access" [level=2]
+  - img
+  - strong: Workspace mode
+  - text: Synthetic demo data is active.
+  - img
+  - strong: Supabase connection
+  - text: Add the Supabase URL, publishable key and company code to .env.
+  - button "Sign in to Supabase" [disabled]:
+    - img
+    - text: Sign in to Supabase
+  - text: See .env.example for setup. Demo workspace · Synthetic data Senfin Securities Limited

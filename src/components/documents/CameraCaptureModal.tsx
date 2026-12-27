@@ -1,3 +1,4 @@
+import {assessFrame,frameHints} from '../../lib/documents/frame-quality';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Check, RotateCcw, Upload, X } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -48,15 +49,18 @@ export function CameraCaptureModal({
     }
   }, []);
 
+  const session=useRef(0);
+  const [hint,setHint]=useState<keyof typeof frameHints.en>('motion');
+  const [automatic,setAutomatic]=useState(false);
+  useEffect(()=>()=>{if(capturedBlobUrl) URL.revokeObjectURL(capturedBlobUrl)},[capturedBlobUrl]);
   const clearCapture = useCallback(() => {
-    if (capturedBlobUrl) {
-      URL.revokeObjectURL(capturedBlobUrl);
-    }
     setCapturedBlobUrl(null);
     setCapturedFile(null);
-  }, [capturedBlobUrl]);
-
+    setHint('motion');
+    setAutomatic(false);
+  }, []);
   const startCamera = useCallback(async () => {
+    const id=++session.current;
     stopStream();
     clearCapture();
     setErrorMessage(null);
@@ -77,14 +81,16 @@ export function CameraCaptureModal({
         },
         audio: false,
       });
+      if(id!==session.current){stream.getTracks().forEach(track=>track.stop());return}
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
-      setCameraState('active');
+      if(id===session.current)setCameraState('active');
     } catch {
-      setCameraState('denied');
+      if(id!==session.current)return;
+      stopStream();setCameraState('denied');
       setErrorMessage(
         'Camera permission was denied or no camera was found. You can still take a photo using the standard file picker below.',
       );
@@ -101,11 +107,12 @@ export function CameraCaptureModal({
       setCameraState('idle');
     }
     return () => {
-      stopStream();
+      session.current++;stopStream();
     };
   }, [open, startCamera, stopStream, clearCapture]);
 
-  const handleTakeSnapshot = () => {
+  const handleTakeSnapshot = useCallback(() => {
+    const id=session.current;
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return;
 
@@ -118,7 +125,7 @@ export function CameraCaptureModal({
 
     canvas.toBlob(
       (blob) => {
-        if (!blob) return;
+        if (!blob || session.current!==id) return;
         const file = new File([blob], `${documentType}-${Date.now()}.jpg`, {
           type: 'image/jpeg',
         });
@@ -130,7 +137,35 @@ export function CameraCaptureModal({
       'image/jpeg',
       0.92,
     );
-  };
+  },[documentType,stopStream]);
+
+  useEffect(()=>{
+    const video=videoRef.current;
+    if(cameraState==='active' && video && streamRef.current && !video.srcObject){
+      video.srcObject=streamRef.current;
+      void video.play().catch(()=>{if(video.srcObject){stopStream();setCameraState('denied')}});
+    }
+  },[cameraState,stopStream]);
+  const nic=documentType==='nic_front'||documentType==='nic_back';
+  useEffect(()=>{
+    if(!nic||!open||capturedBlobUrl||cameraState!=='active')return;
+    const canvas=document.createElement('canvas');
+    canvas.width=160;canvas.height=100;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)return;
+    let previous:Uint8Array|undefined, stable=0;
+    const timer=setInterval(()=>{
+      const video=videoRef.current;
+      if(!video || video.readyState<2 || !video.videoWidth || document.hidden){stable=0;return}
+      ctx.drawImage(video,0,0,160,100);
+      const result=assessFrame(ctx.getImageData(0,0,160,100).data,160,100,video.videoWidth,video.videoHeight,previous);
+      previous=result.pixels;
+      setHint(result.hint);
+      stable=result.hint==='steady'?stable+1:0;
+      if(automatic && stable>=7){stable=0;handleTakeSnapshot()}
+    },250);
+    return ()=>clearInterval(timer);
+  },[open,nic,automatic,cameraState,capturedBlobUrl,handleTakeSnapshot]);
 
   const handleUsePhoto = () => {
     if (!capturedFile) return;
@@ -155,7 +190,7 @@ export function CameraCaptureModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg p-4 sm:p-6">
+      <DialogContent className="capture-sheet max-h-[94dvh] overflow-auto sm:max-w-xl p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Camera className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -188,11 +223,11 @@ export function CameraCaptureModal({
                 ref={videoRef}
                 playsInline
                 muted
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/70"
+                hidden={!nic} className="pointer-events-none absolute inset-x-[7%] top-1/2 -translate-y-1/2 aspect-[1.59] rounded-xl border-2 border-dashed border-white/80"
               />
             </>
           ) : (
@@ -219,6 +254,10 @@ export function CameraCaptureModal({
           )}
         </div>
 
+        {nic && cameraState==='active' && !capturedBlobUrl && <>
+          <p role="status" className="rounded-xl bg-muted p-3 text-center font-medium">{frameHints[language][hint]}</p>
+          <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={automatic} onChange={e=>setAutomatic(e.target.checked)}/>Auto capture when steady</label>
+        </>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             <X className="h-3.5 w-3.5" aria-hidden="true" />

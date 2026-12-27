@@ -1,0 +1,86 @@
+#Welcome and chat
+guest|Guest home|Start with a suggested topic or type a question. The header offers sign-in and the sidebar holds conversation controls.
+signin|Google sign-in|The dialog explains what signing in enables. The walkthrough stops before the external Google account chooser.
+home|Applicant home|A signed-in applicant sees a personal greeting, four starting topics and a button to start a CDS application.
+chat|Financial answer|A dividend question shows an explanation, source link, follow-up prompts and feedback controls. The save warning comes from the offline session.
+scope|Out-of-scope request|A recipe request in the same conversation brings the user back to financial topics.
+thread|Conversation menu|The menu beside a saved thread offers rename, archive and delete actions.
+delete-chat|Delete confirmation|A separate dialog lets the applicant reconsider before removing a conversation.
+#Document preparation
+intro-filled|Start an application|The applicant enters an occupation, chooses employment status and can add an introduction to guide preparation.
+documents|Document collection|The dialog requests the NIC front, NIC back and bank proof. The optional Groq text check is unchecked.
+partial|One document added|The bank statement is ready. The applicant can preview, remove or replace it while the two NIC files are still missing.
+preview|Private file preview|An applicant can check the selected synthetic bank statement before continuing.
+extracted|Scan results|A local scan supplies candidate answers. The application shows how many items remain in each stage and which answer to check next.
+source|Evidence behind a name|Opening Source details shows the NIC page and the matching bank holder suggestion. The applicant can check the spelling before confirming.
+bank|Bank evidence|Bank details can be checked in the private panel without typing an account number into chat.
+address|Address evidence|The extracted street address and suggested town and building number appear separately for review.
+first-name|English first name|A Sinhala introduction produces the English suggestion Iresh. The applicant can confirm it or cancel without saving.
+proposal|Confirm a legal name|The private panel compares current and proposed values. Here the proposed spelling matches the unconfirmed document candidate.
+missing|Missing information|The applicant can ask what is still needed and review outstanding information in a dedicated panel.
+#Registration form
+form|Application progress|The application separates private preparation from broker submission. Each stage shows completion or the number of remaining checks.
+checklist|Document checklist|Expand the checklist to compare document requirements with the records available for this application.
+form-personal|Personal details|Identity fields sit together with their review counts. Optional details offer edit and omission controls.
+form-edit|Edit an answer|The field editor opens inside the application. Applicants can check the existing answer before changing it.
+form-residential-address|Residential address|The street and city are separate answers. Other address components can be checked individually.
+form-correspondence|Correspondence address|The applicant indicates whether correspondence should use the residential address.
+form-bank|Banking details|The bank, branch, account holder and settlement details are reviewed together. The account number is masked in the summary.
+form-employment|Employment|The selected employment status determines which work and business questions apply. This example uses Student.
+form-financial|Financial details|The applicant reviews the source of funds and can complete or omit optional investment and wealth details.
+form-tax-tin|Tax information|The tax section collects TIN availability and related information separately from personal identification.
+form-compliance|Declarations|Compliance questions require individual review. The applicant can edit an answer from the relevant row.
+form-account|Account details|Account and residency information determine which application questions are relevant.
+form-contact|Contact details|The contact section offers a communication method based on the verified email. The applicant can confirm or edit the suggestion.
+form-investment|Investment preferences|The investment objective appears with optional questions about the applicant’s investing plans.
+form-broker|Broker details|Senfin Securities Limited appears as the selected broker. Branch and adviser details can be reviewed separately.
+#Review and messages
+review|Review before submitting|The review stage brings the entered answers together for a final check. This is a different synthetic draft from the document example.
+consent|Submission consent|The applicant checks the attached files and consent statement. Selecting the checkbox enables Submit in this example.
+validation|Blocked submission|The simulated review service asks for a mobile number. The applicant must return to editing before trying again.
+submitted|Submitted for review|A simulated successful response replaces the editor with a status panel and a link to messages. This is not broker approval.
+inbox|Senfin messages|The inbox shows a sample reviewer message, its timestamp and the private reply box. Nothing was sent.
+#Account and preferences
+account|Account menu|The avatar opens account status, language selection, theme switching, profile settings, privacy settings and logout.
+profile|Profile settings|The display name is editable. The profile distinguishes that name from confirmed KYC information and shows verification status.
+appearance|Appearance and language|Choose light, dark or system appearance and switch among English, Sinhala and Tamil.
+sinhala|Sinhala home|The layout stays the same when Sinhala is selected. Some application controls remain in English in this build.
+tamil|Tamil home|Tamil labels appear in the same navigation and welcome layout. Some application controls remain in English.
+dark|Dark appearance|The dark theme changes the conversation workspace, sidebar, suggestion buttons and message composer.
+privacy|Memory and privacy|The dialog distinguishes conversational memory, chat history, profile details and official records. A selector chooses which information to manage.
+notifications|Notification center|The bell opens a panel with All and Unread filters. This example shows the empty state.
+notify-prefs|Notification preferences|In-app preferences are grouped separately from unavailable external channels.
+help|Help and support|The sidebar opens guidance for general questions, registration and safe use. Security status opens a separate technical dialog.
+security|System readiness|The dialog displays capability flags and deployment notes. The offline fixture leaves some values undefined. This screen cannot verify live readiness.
+#Mobile layouts
+m-home|Applicant home|The primary action and language options stay above the composer on a narrow screen.
+m-menu|Navigation drawer|The mobile menu brings search, history, settings and help into a slide-out panel.
+m-chat|Chat response|The answer, source and follow-up buttons stack vertically in the conversation.
+m-intro|Application introduction|The preparation panel appears directly below the welcome area on mobile.
+m-docs|Document collection|The same document requirements and file controls appear in a narrow dialog.
+m-form|Application progress|The stage summary and form controls adapt to a single-column layout.
+m-consent|Consent on mobile|The applicant can reach the final consent and submission controls by scrolling through the review.
+m-settings|Profile on mobile|Account information and preference tabs share a compact dialog.
+m-staff|Staff overview|The separate staff dashboard stacks its pipeline metrics and application queue for smaller screens.
+#Staff workspace
+staff-login|Staff access|The companion dashboard has a separate staff sign-in screen. The staging configuration here is simulated.
+staff|Review desk overview|The staff home groups application counts, recent pipeline activity, the review queue and priority work. All data here comes from demo fixtures.
+staff-search|Workspace search|The search overlay lists matching applications by applicant and reference.
+staff-notify|Priority notifications|The notification panel links priority review alerts to individual applications.
+staff-applications|Application queue|Staff can search and filter the queue, compare status and risk, then open a case.
+staff-documents|Supporting documents|The documents page groups submitted evidence for staff inspection.
+staff-messages|Applicant conversations|The messages page brings applicant threads together so a reviewer can open a private conversation.
+staff-handover|Handover|Approved applications appear with their delivery status. The demo records show no delivery record.
+staff-compliance|Compliance queue|The page highlights applicants with evidence checks requiring staff attention.
+staff-knowledge|Knowledge management|Staff can manage reference documents here. Publishing and uploads require appropriate staff access and are disabled in the demo.
+staff-audit-trail|Audit trail|The activity log shows recorded staff actions and their associated case references.
+staff-settings|Workspace settings|The settings page distinguishes the synthetic demo from a configured staff connection.
+#Staff case review
+staff-case|Application review|Opening an application reveals a side panel with its reference, status, evidence summary and available decision controls.
+staff-answers|Submitted answers|The staff answer viewer displays a separate synthetic approved case. The test fixture includes recovered contact details.
+case-documents|Case documents|The Documents tab lists the applicant’s supporting files within the review panel.
+case-assistant|Review assistant|The Assistant tab offers an analysis action while the staff member stays in the case.
+case-analysis|Analysis and suggested reply|A simulated response shows a summary, a finding and suggested wording. The sample is not a live assessment.
+case-messages|Private conversation|The Messages tab keeps the thread and reply composer inside the case. This example has no earlier messages.
+case-preview|Review a reply|The reviewer previews the proposed text and can edit it before deciding whether to send. No message was sent.
+case-correction|Correction request|The reviewer must supply a reason and confirm that the evidence was reviewed. The request was left unsubmitted.

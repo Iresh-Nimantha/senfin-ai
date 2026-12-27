@@ -1,0 +1,41 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "புதிய உரையாடல்"
+  - searchbox "உரையாடல்களைத் தேடுங்கள்"
+  - text: உரையாடல்கள்
+  - button "காப்பகத்தைக் காட்டு"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "அமைப்புகள்"
+  - button "உதவி மற்றும் ஆதரவு"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "செய்திகள்"
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - img "Senfin"
+  - paragraph: senfin.
+  - paragraph: உங்கள் நுண்ணறிவு முதலீட்டு உதவியாளர்
+  - heading "வணக்கம், Iresh Silva." [level=2]
+  - paragraph: உங்கள் முதலீட்டுப் பயணத்தை எளிமையாக்குவோம்.
+  - group "Suggested actions":
+    - button "CDS கணக்கைத் திறக்கவும்"
+    - button "முதலீடு பற்றி அறியவும்"
+    - button "தேவையான ஆவணங்கள்"
+    - button "Senfin பற்றி"
+  - button "எனது CDS விண்ணப்பத்தைத் தொடங்கவும்"
+  - group "மொழி":
+    - button "English"
+    - button "සිංහල"
+    - button "தமிழ்" [pressed]
+- form "செய்தி அனுப்பு":
+  - button "Add documents"
+  - text: CDS கணக்கு பற்றி கேளுங்கள்...
+  - textbox "CDS கணக்கு பற்றி கேளுங்கள்..."
+  - button "செய்தி அனுப்பு" [disabled]
+  - paragraph: அனுப்ப Enter · புதிய வரிக்கு Shift+Enter

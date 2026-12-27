@@ -1,0 +1,5 @@
+- dialog "Sign in to Senfin CDS Assistant":
+  - heading "Sign in to Senfin CDS Assistant" [level=2]
+  - paragraph: Use your Google account to save conversations, restore your progress, and manage profile preferences.
+  - button "Continue with Google"
+  - button "Close dialog"

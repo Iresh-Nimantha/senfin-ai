@@ -1,0 +1,63 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Audit trail
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Audit trail" [level=1]
+  - paragraph: Inspect recorded staff activity and decisions.
+  - img
+  - text: ACTIVITY LOG
+  - heading "Staff activity" [level=2]
+  - img
+  - strong: Application approved
+  - text: SF-2026-1043 · Review team 24 Dec, 10:15
+  - img
+  - strong: Review started
+  - text: SF-2026-1045 · Review team 25 Dec, 10:15
+  - img
+  - strong: Application submitted
+  - text: SF-2026-1048 · Applicant 27 Dec, 10:15 Demo workspace · Synthetic data Senfin Securities Limited

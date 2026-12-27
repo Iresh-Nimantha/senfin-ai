@@ -1,0 +1,13 @@
+- dialog "System security & readiness":
+  - heading "System security & readiness" [level=2]
+  - paragraph: Live server capability flags. No API keys or privileged credentials are exposed to the browser.
+  - text: Runtime framework Vite + React 19 + Express (Next.js App Router unavailable in this container) Shared Supabase project Direct DB inspection access Unavailable in sandbox (read-only SQL prepared) Authoritative schema contract undefined existing tables preserved Reviewed migration drafts 15 review drafts plus conversation history migration 0016 Server-side Groq AI Awaiting GROQ_API_KEY secret Adaptive forms (Phase 13) Disabled Validation engine (Phase 14) Disabled Live onboarding & uploads Disabled pending RLS remediation
+  - paragraph:
+    - text: No production migrations have been executed. Run
+    - code: supabase/inspection/00_readonly_audit.sql
+    - text: and review
+    - code: docs/database-security-audit.md
+    - text: and
+    - code: docs/production-readiness-report.md
+    - text: before enabling live production traffic.
+  - button "Close dialog"

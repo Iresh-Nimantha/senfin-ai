@@ -1,0 +1,39 @@
+- dialog "Add documents":
+  - heading "Add documents" [level=2]
+  - paragraph: Select one file per document. We’ll scan them together when the set is complete.
+  - text: Prepare your private draft here.
+  - status:
+    - paragraph: Documents ready · 0 of 3
+    - paragraph: Waiting for NIC (front), NIC (back), Bank document.
+    - paragraph: A bank statement or passbook counts as bank proof. Scanning waits for every selected file.
+  - checkbox "Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only."
+  - text: Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only.
+  - button "Choose NIC (front)":
+    - button "NIC (front)"
+    - paragraph: NIC (front)
+    - paragraph: Drop or choose one file
+  - button "Take photo for NIC (front)"
+  - button "Choose NIC (back)":
+    - button "NIC (back)"
+    - paragraph: NIC (back)
+    - paragraph: Drop or choose one file
+  - button "Take photo for NIC (back)"
+  - button "Choose Bank statement":
+    - button "Bank statement"
+    - paragraph: Bank statement
+    - paragraph: Drop or choose one file
+  - button "Take photo for Bank statement"
+  - button "Choose Bank passbook":
+    - button "Bank passbook"
+    - paragraph: Bank passbook
+    - paragraph: Drop or choose one file
+  - button "Take photo for Bank passbook"
+  - button "Choose Selfie (conditional)":
+    - button "Selfie (conditional)"
+    - paragraph: Selfie (conditional)
+    - paragraph: Drop or choose one file
+  - button "Take photo for Selfie (conditional)"
+  - group: Additional documents
+  - paragraph: JPG, PNG, WebP or PDF · 10 MB each · Selfies up to 5 MB
+  - group: Document privacy
+  - button "Close dialog"

@@ -1,0 +1,266 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Documents
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Documents" [level=1]
+  - paragraph: Inspect supporting documents across the review queue.
+  - img
+  - text: EVIDENCE LIBRARY
+  - heading "Supporting documents" [level=2]
+  - paragraph: Documents are shown only for applications you can review. Open an application to check its private files.
+  - button "NIC front SF-2026-1048 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1048 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1048 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1048 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1048 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1048 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1047 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1047 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1047 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1047 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1047 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1047 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1046 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1046 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1046 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1046 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1046 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1046 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1045 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1045 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1045 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1045 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1045 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1045 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1044 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1044 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1044 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1044 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1044 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1044 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1043 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1043 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1043 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1043 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1043 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1043 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1042 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1042 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1042 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1042 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1042 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1042 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1041 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1041 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1041 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1041 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1041 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1041 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1040 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1040 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1040 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1040 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1040 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1040 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1039 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1039 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1039 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1039 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1039 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1039 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1038 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1038 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1038 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1038 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1038 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1038 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1037 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1037 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1037 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1037 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1037 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1037 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1036 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1036 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1036 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1036 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1036 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1036 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - button "NIC front SF-2026-1035 · nic-front.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC front
+    - text: SF-2026-1035 · nic-front.pdf · Storage unavailable Processed
+    - img
+  - button "NIC back SF-2026-1035 · nic-back.pdf · Storage unavailable Processed":
+    - img
+    - strong: NIC back
+    - text: SF-2026-1035 · nic-back.pdf · Storage unavailable Processed
+    - img
+  - button "Bank proof SF-2026-1035 · bank-proof.pdf · Storage unavailable Processed":
+    - img
+    - strong: Bank proof
+    - text: SF-2026-1035 · bank-proof.pdf · Storage unavailable Processed
+    - img
+  - text: Demo workspace · Synthetic data Senfin Securities Limited

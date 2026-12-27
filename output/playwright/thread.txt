@@ -1,0 +1,24 @@
+- main:
+  - log:
+    - text: What is a dividend?
+    - article:
+      - img "Senfin"
+      - paragraph: A dividend is a distribution of company earnings to shareholders. For example, a declared cash dividend of LKR 2 per eligible share pays LKR 200 on 100 eligible shares before deductions. Future dividends are not guaranteed.
+      - paragraph:
+        - link "Investor.gov · Dividend":
+          - /url: https://www.investor.gov/introduction-investing/investing-basics/glossary/dividend
+      - status: This reply was not saved. Keep this tab open and check your connection.
+      - text: Investor.gov · Dividend
+      - group "Suggested next steps":
+        - paragraph: Suggested next steps
+        - button "Investment risks"
+        - button "How to start trading"
+      - text: Application status
+      - button "Copy"
+      - button "Regenerate"
+      - button "Helpful response"
+      - button "Unhelpful response"
+- menu "Options for What is a dividend?":
+  - menuitem "Rename"
+  - menuitem "Archive"
+  - menuitem "Delete"

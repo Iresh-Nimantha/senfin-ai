@@ -1,7 +1,7 @@
 import { fusePage } from '../../lib/documents/fusion';
 import { activeDocument, documentSlot, evidenceSources, scanReadiness, type DocumentSlotRecord } from '../../lib/documents/slots';
 import { AgentActivity, type Step } from '../AgentActivity';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import {
   AlertTriangle,
@@ -150,7 +150,7 @@ function DocumentTarget({
   return (
     <div
       className={cn(
-        'relative rounded-xl border border-dashed bg-surface transition-colors hover:border-primary',
+        'relative rounded-2xl border bg-surface transition-colors hover:border-primary',
         isDragActive || count ? 'border-primary bg-accent/50' : 'border-border',
       )}
     >
@@ -162,7 +162,7 @@ function DocumentTarget({
         <Upload className="mb-3 h-4 w-4 text-primary" aria-hidden="true" />
         <p className="text-sm font-medium">{label}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {isDragActive ? 'Drop here' : count ? 'Replace document' : 'Drop or choose one file'}
+          {isDragActive ? 'Drop here' : count ? 'Replace file' : 'Upload file or drop here'}
         </p>
       </div>
       <button
@@ -170,9 +170,9 @@ function DocumentTarget({
         aria-label={(count ? 'Replace with photo for ' : 'Take photo for ') + label}
         title="Take photo"
         onClick={onCamera}
-        className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="mb-3 ml-3 inline-flex min-h-11 items-center gap-2 rounded-xl border bg-surface-elevated px-3 text-sm font-medium text-primary hover:bg-accent"
       >
-        <Camera className="h-4 w-4" aria-hidden="true" />
+        <Camera className="h-4 w-4" aria-hidden="true" /> {count ? "Retake" : "Capture photo"}
       </button>
     </div>
   );
@@ -864,7 +864,7 @@ export function DocumentCollectionDialog({
       <DialogHeader>
         <Title className="flex items-center gap-2 text-base">
           <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-          Add documents
+          {{en:'Add your documents',si:'ඔබගේ ලේඛන එක් කරන්න',ta:'உங்கள் ஆவணங்களைச் சேர்க்கவும்'}[language]}
         </Title>
         <Description>
           {canUploadLive
@@ -893,14 +893,14 @@ export function DocumentCollectionDialog({
       ) : progress || reviewPending ? (
         <div className="grid gap-4 py-5 text-center">
           <div className="scan-sheet">
-            {progress ? <FileText size={60} /> : <CheckCircle2 size={60} className="activity-check" />}
+            {progress ? <span className="reading-page"><FileText size={60} /></span> : <CheckCircle2 size={60} className="activity-check" />}
           </div>
           <p role="status" className="text-sm font-medium">
             {progress ? 'Analyzing · ' + progress : 'Scan complete · Checking saved details'}
           </p>
           <progress aria-label="Document processing" className="mx-auto w-2/3 accent-primary" />
           <p className="text-xs text-muted-foreground">
-            Please don't leave this page while your documents are being processed.
+            Please keep this page open while we prepare your information.
           </p>
           <div className="mx-auto text-left">
             <AgentActivity key={progress ? 'reading' : 'done'} steps={steps} />
@@ -938,7 +938,7 @@ export function DocumentCollectionDialog({
           <div role="status" className="rounded-xl bg-accent p-3 text-sm">
             <p className="font-medium">Documents ready · {batch.required.length - batch.missing.length} of {batch.required.length}</p>
             {batch.missing.length > 0
-              ? <p>Waiting for {batch.missing.map(slot => DOC_TYPE_LABELS[slot as ClientDocumentType].en).join(', ')}.</p>
+              ? <p>Waiting for {batch.missing.map(slot => DOC_TYPE_LABELS[slot as ClientDocumentType][language]).join(', ')}.</p>
               : batch.blocked ? <p>Finish uploading or replace flagged files before scanning.</p>
               : <p>All required documents are present.</p>}
             <p className="text-xs">A bank statement or passbook counts as bank proof. Scanning waits for every selected file.</p>
@@ -962,7 +962,13 @@ export function DocumentCollectionDialog({
                 'bank_passbook',
                 'selfie',
               ] as ClientDocumentType[]
-            ).map((type) => (
+            ).map((type,index) => (
+              <Fragment key={type}>
+              {(index===0||type==='bank_statement'||type==='selfie') && <h3 className="col-span-full mt-1 font-semibold">
+                {index===0 ? {en:'Identity documents',si:'අනන්‍යතා ලේඛන',ta:'அடையாள ஆவணங்கள்'}[language] :
+                type==='bank_statement' ? {en:'Bank evidence · Choose one',si:'බැංකු ලේඛනයක් තෝරන්න',ta:'ஒரு வங்கிச் சான்றைத் தேர்ந்தெடுக்கவும்'}[language] :
+                batch.required.includes('selfie')?'Photograph':'Photograph · If requested'}
+              </h3>}
               <DocumentTarget
                 key={type}
                 label={DOC_TYPE_LABELS[type][language]}
@@ -978,6 +984,7 @@ export function DocumentCollectionDialog({
                 }}
                 onReject={() => setDropError('Choose one JPG, PNG, WebP or PDF per document. Use Replace to change it.')}
               />
+              </Fragment>
             ))}
           </div>
           <details className="text-sm" open={batch.missing.some(slot => ['address_proof','tin_evidence'].includes(slot)) || undefined}>
@@ -1254,7 +1261,7 @@ export function DocumentCollectionDialog({
         if (!progress && !reviewPending) onOpenChange(v);
       }}
     >
-      <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain break-words p-4 sm:p-6">
+      <DialogContent className="collection-sheet sm:max-w-[744px] max-h-[90dvh] overflow-y-auto overscroll-contain break-words p-4 sm:p-6">
         {content}
       </DialogContent>
     </Dialog>

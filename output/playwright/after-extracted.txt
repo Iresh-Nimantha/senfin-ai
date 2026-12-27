@@ -1,0 +1,148 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "Messages"
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - region "Your information is ready to review":
+    - heading "Your information is ready to review" [level=2]
+    - button "Back to chat"
+    - status: Scan complete. NIC (front) · Local scan · 3 fields • NIC (back) · Local scan · 2 fields • Bank statement · Local scan · 4 fields. Check the English fields and confirm each suggestion.
+    - paragraph: English application · 1 accepted answers. Your private draft saves separately from the broker application.
+    - paragraph: iresh@example.invalid · +94000000000
+    - paragraph: Broker · Senfin Securities Limited
+    - paragraph: Legal name and bank holder · Names match
+    - paragraph: Residential address · 12 Test Road, Kandy
+    - status: Saved
+    - list "Registration progress":
+      - listitem: 1 Verify
+      - listitem: 2 Add documents
+      - listitem: 3 Review details
+      - listitem: 4 Complete application
+    - strong: 32 answers to check
+    - button "What’s missing?"
+    - text: CDS account category
+    - combobox "CDS account category":
+      - option "Choose an account category" [disabled] [selected]
+      - option "Resident Individual"
+      - option "Non-Resident / Foreign Individual"
+      - option "Local Company"
+      - option "Margin Account"
+    - status: Draft preparation in progress
+    - group: Document checklist
+    - button "Add documents for this application"
+    - paragraph: Next detail · Full legal name (as per NIC / Passport)
+    - text: Full legal name (as per NIC / Passport)
+    - textbox "Full legal name (as per NIC / Passport)": Iresh Silva
+    - group: Source details
+    - button "Confirm and continue"
+    - button "Reject"
+    - paragraph: Optional details · 6 suggested from your answers. Confirm a value, edit it or leave it out. Omitted details are excluded from the application.
+    - checkbox "Show optional fields"
+    - text: Show optional fields
+    - group: Personal details · 0/9 reviewed
+    - group:
+      - text: residential address · 0/8 reviewed
+      - paragraph: Residential street address
+      - text: 12 Test Road, Kandy
+      - paragraph: Suggested · Review and confirm
+      - button "Confirm"
+      - button "Edit"
+      - paragraph: Town / city
+      - text: Kandy
+      - paragraph: Suggested · Review and confirm
+      - button "Confirm"
+      - button "Edit"
+      - paragraph: Postal code · Optional
+      - text: "20000"
+      - paragraph: Suggested from residential city
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: Does your residential address match the NIC?
+      - text: Answer required
+      - button "Edit"
+      - paragraph: Building number · Optional
+      - text: "12"
+      - paragraph: Suggested · Review and confirm
+      - button "Review and confirm"
+      - button "Edit"
+      - paragraph: Street · Optional
+      - text: Test Road
+      - paragraph: Suggested from residential address line1
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: District · Optional
+      - text: Kandy
+      - paragraph: Suggested from residential city
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: Province · Optional
+      - text: Central
+      - paragraph: Suggested from residential city
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+    - group: correspondence address · 0/1 reviewed
+    - group: Bank details · 0/6 reviewed
+    - group:
+      - text: employment · 0/4 reviewed
+      - paragraph: Employment status
+      - text: Employed
+      - paragraph: Suggested · Review and confirm
+      - button "Confirm"
+      - button "Edit"
+      - paragraph: Employer name
+      - text: Answer required
+      - button "Edit"
+      - paragraph: Occupation / role
+      - text: Software engineer
+      - paragraph: Suggested · Review and confirm
+      - button "Confirm"
+      - button "Edit"
+      - paragraph: Designation · Optional
+      - text: Software engineer
+      - paragraph: Suggested from occupation
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+    - group: Financial details · 0/1 reviewed
+    - group: Tax information · 0/2 reviewed
+    - group: Declarations · 0/2 reviewed
+    - group: account · 0/3 reviewed
+    - group:
+      - text: contact · 0/2 reviewed
+      - paragraph: Sri Lankan mobile number for CDS contact
+      - text: Leave out unless applicable
+      - button "Edit"
+      - paragraph: Communication method
+      - text: Email
+      - paragraph: Suggested from verified email
+      - button "Confirm"
+      - button "Edit"
+    - group: investment · 0/1 reviewed
+    - group: broker · 1/1 reviewed
+    - status
+    - button "Back to document review"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

@@ -1,0 +1,78 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Handover
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Handover" [level=1]
+  - paragraph: Track broker-approved applications and external delivery readiness.
+  - img
+  - text: BROKER HANDOVER
+  - heading "Approved applications" [level=2]
+  - img
+  - text: CDS DELIVERY
+  - paragraph: Approved applications enter the handover queue when review resolution is enabled. External CDS delivery requires a connected delivery service.
+  - button "Ishara Fernando SF-2026-1043 · No delivery record":
+    - img
+    - strong: Ishara Fernando
+    - text: SF-2026-1043 · No delivery record
+    - img
+  - button "Ruwan Gunasekara SF-2026-1040 · No delivery record":
+    - img
+    - strong: Ruwan Gunasekara
+    - text: SF-2026-1040 · No delivery record
+    - img
+  - button "Malith Samarasinghe SF-2026-1038 · No delivery record":
+    - img
+    - strong: Malith Samarasinghe
+    - text: SF-2026-1038 · No delivery record
+    - img
+  - button "Chamari Dias SF-2026-1036 · No delivery record":
+    - img
+    - strong: Chamari Dias
+    - text: SF-2026-1036 · No delivery record
+    - img
+  - text: Demo workspace · Synthetic data Senfin Securities Limited

@@ -622,6 +622,7 @@ function SenfinAssistantWorkspace() {
           return;
         }
       }
+      intake.show('');
       const nowIso = new Date().toISOString();
       let conversationId = targetConversationId ?? activeConversationId;
       const userMessageId = createClientId('msg-user');
@@ -1216,7 +1217,7 @@ function SenfinAssistantWorkspace() {
           onScroll={handleMainScroll}
           className="senfin-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden focus:outline-none"
         >
-          {activeConversation ? (
+          {!intake.view && !intake.change && (activeConversation ? (
             <MessageList
               messages={activeConversation.messages}
               renderTask={intent => <ChatTask intent={intent} t={t} hasDraft={Boolean(workflowBarData?.applicationId)}
@@ -1282,7 +1283,7 @@ function SenfinAssistantWorkspace() {
               contextualSuggestions={auth.context?.suggestions ?? null}
               onSelectPrompt={(prompt) => void sendPrompt(prompt)}
             />
-          )}
+          ))}
           <IntakePanel applicationId={applicationId} live={documentUploadsEnabled}
             brokerStatus={inbox.status} onSubmitted={()=>{inbox.reload();void intake.refresh()}} onMessages={() => setMessagesDialogOpen(true)}
             startApplication={startApplication} language={language} onAccepted={() => setComposerValue('')} documents={() => setAttachmentDialogOpen(true)}

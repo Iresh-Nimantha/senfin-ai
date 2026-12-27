@@ -1,0 +1,15 @@
+- dialog "Help & support":
+  - heading "Help & support" [level=2]
+  - paragraph: Guidance for using the Senfin AI CDS Onboarding Assistant safely.
+  - paragraph:
+    - strong: "General questions:"
+    - text: Ask about Sri Lankan CDS accounts, KYC document checklists, broker companies, or investment advisers at any time.
+  - paragraph:
+    - strong: "Registration guide:"
+    - text: Say “I want to start a CDS account registration” to preview the five-stage workflow. You can interrupt with questions and resume whenever ready.
+  - paragraph:
+    - strong: "Security notice:"
+    - text: Do not share NIC numbers, bank account details, OTP codes, or identity photos until Phase 02 database security remediation is verified and live onboarding opens.
+  - button "Security status"
+  - button "Close"
+  - button "Close dialog"

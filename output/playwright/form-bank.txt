@@ -1,0 +1,295 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - img "Senfin"
+  - paragraph: senfin.
+  - paragraph: Your intelligent investment assistant
+  - heading "Hello, Iresh Silva." [level=2]
+  - paragraph: Continue from your saved details.
+  - group "Suggested actions":
+    - button "Review answers"
+    - button "What’s missing?"
+    - button "Bank details"
+    - button "Check addresses"
+  - button "Continue your application"
+  - group "Language":
+    - button "English" [pressed]
+    - button "සිංහල"
+    - button "தமிழ்"
+  - region "CDS application":
+    - heading "CDS application" [level=2]
+    - button "Close"
+    - paragraph: English application · 27 accepted answers. Your private draft saves separately from the broker application.
+    - paragraph: iresh@example.invalid · +94000000000
+    - paragraph: Occupation will use your stated status · student
+    - paragraph: Broker · Senfin Securities Limited
+    - paragraph: Legal name and bank holder · Names match
+    - paragraph: Residential address · 12 First Road
+    - status: Saved
+    - list "Application stages":
+      - listitem: Document extraction 3 to review
+      - listitem: Personal and account details Complete
+      - listitem: Address and bank details Complete
+      - listitem: Work and investment Complete
+      - listitem: Tax and declarations Complete
+      - listitem: Application review Complete
+    - text: CDS account category
+    - combobox "CDS account category":
+      - option "Choose an account category" [disabled] [selected]
+      - option "Resident Individual"
+      - option "Non-Resident / Foreign Individual"
+      - option "Local Company"
+      - option "Margin Account"
+    - status: Answers ready for review
+    - group:
+      - text: Document checklist
+      - list:
+        - listitem: NIC front
+        - listitem: NIC back
+        - listitem: Bank proof
+    - button "Add documents for this application"
+    - button "Messages"
+    - paragraph: Optional details · 6 suggested from your answers. Confirm a value, edit it or leave it out. Omitted details are excluded from the application.
+    - checkbox "Show optional fields" [checked]
+    - text: Show optional fields
+    - group:
+      - text: personal · 5/14 reviewed
+      - paragraph: Full legal name (as per NIC / Passport)
+      - text: Iresh Silva
+      - button "Edit"
+      - paragraph: Name with initials · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Surname / Last name · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: NIC number
+      - text: •••• 0001
+      - button "Edit"
+      - paragraph: Date of birth
+      - text: 1 January 1990
+      - button "Edit"
+      - paragraph: Gender
+      - text: male
+      - button "Edit"
+      - paragraph: Title · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: First name · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Middle names · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Initials · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Nationality
+      - text: Sri Lankan
+      - button "Edit"
+      - paragraph: Nic issue date · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Passport number · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Place of birth · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+    - group:
+      - text: residential address · 3/14 reviewed
+      - paragraph: Residential street address
+      - text: 12 First Road
+      - button "Edit"
+      - paragraph: Town / city
+      - text: Colombo
+      - button "Edit"
+      - paragraph: Postal code · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Does your residential address match the NIC?
+      - text: "Yes"
+      - button "Edit"
+      - paragraph: Building number · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Residential address line2 · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Street · Optional
+      - text: First Road
+      - paragraph: Suggested from residential address line1
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: Locality · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: District · Optional
+      - text: Colombo
+      - paragraph: Suggested from residential city
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: Province · Optional
+      - text: Western
+      - paragraph: Suggested from residential city
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: Country · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Address holder · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Issuer · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Residential occupancy arrangement · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+    - group: correspondence address · 1/1 reviewed
+    - group:
+      - text: bank · 6/15 reviewed
+      - paragraph: Settlement / dividend bank
+      - text: Test Bank
+      - button "Edit"
+      - paragraph: Bank branch
+      - text: Central
+      - button "Edit"
+      - paragraph: Account holder name
+      - text: Iresh Silva
+      - button "Edit"
+      - paragraph: Account number
+      - text: •••• 2345
+      - button "Edit"
+      - paragraph: Bank code · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Branch code
+      - text: "001"
+      - button "Edit"
+      - paragraph: Bank account type
+      - text: Savings
+      - button "Edit"
+      - paragraph: Account currency · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Account ownership · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Document date · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Additional account holder · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Bank mailing address · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: SWIFT/BIC as printed · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Statement start date · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Statement end date · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+    - group: employment · 1/4 reviewed
+    - group: financial · 1/3 reviewed
+    - group: tax tin · 2/4 reviewed
+    - group: compliance · 2/8 reviewed
+    - group: account · 3/7 reviewed
+    - group:
+      - text: contact · 0/3 reviewed
+      - paragraph: Sri Lankan mobile number for CDS contact
+      - text: Leave out unless applicable
+      - button "Edit"
+      - paragraph: Alternate contact · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Communication method
+      - text: Email
+      - paragraph: Suggested from verified email
+      - button "Confirm"
+      - button "Edit"
+    - group:
+      - text: investment · 1/5 reviewed
+      - paragraph: Investment objective
+      - text: Long-term savings
+      - button "Edit"
+      - paragraph: Investment strategy · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Investment purpose · Optional
+      - text: Long-term savings
+      - paragraph: Suggested from investment objective
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+      - paragraph: Investment experience · Optional
+      - text: Leave out unless applicable
+      - button "Confirm omission"
+      - button "Edit"
+      - paragraph: Investment horizon · Optional
+      - text: Long-term
+      - paragraph: Suggested from investment objective
+      - button "Confirm"
+      - button "Leave out"
+      - button "Edit"
+    - group: broker · 1/3 reviewed
+    - status
+    - button "Back to document review"
+- button "Scroll to bottom"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

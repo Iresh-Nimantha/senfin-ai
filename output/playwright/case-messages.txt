@@ -1,0 +1,247 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Applications
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Applications" [level=1]
+  - paragraph: Search and review applications assigned to your workspace.
+  - img
+  - text: REVIEW WORKFLOW
+  - heading "Applications" [level=2]
+  - img
+  - textbox:
+    - /placeholder: Search applications
+  - button "All applications"
+  - button "Submitted"
+  - button "In review"
+  - text: 14 records
+  - table:
+    - rowgroup:
+      - row "Applicant Status Risk Submitted Open":
+        - columnheader "Applicant"
+        - columnheader "Status"
+        - columnheader "Risk"
+        - columnheader "Submitted"
+        - columnheader "Open"
+    - rowgroup:
+      - row "AP Amara Perera SF-2026-1048 Submitted Low 27 Dec 2026 Open SF-2026-1048":
+        - cell "AP Amara Perera SF-2026-1048":
+          - text: AP
+          - strong: Amara Perera
+          - text: SF-2026-1048
+        - cell "Submitted"
+        - cell "Low"
+        - cell "27 Dec 2026"
+        - cell "Open SF-2026-1048":
+          - button "Open SF-2026-1048":
+            - img
+      - row "KF Kasun Fernando SF-2026-1047 In review Medium 26 Dec 2026 Open SF-2026-1047":
+        - cell "KF Kasun Fernando SF-2026-1047":
+          - text: KF
+          - strong: Kasun Fernando
+          - text: SF-2026-1047
+        - cell "In review"
+        - cell "Medium"
+        - cell "26 Dec 2026"
+        - cell "Open SF-2026-1047":
+          - button "Open SF-2026-1047":
+            - img
+      - row "NS Nethmi Silva SF-2026-1046 Submitted High 26 Dec 2026 Open SF-2026-1046":
+        - cell "NS Nethmi Silva SF-2026-1046":
+          - text: NS
+          - strong: Nethmi Silva
+          - text: SF-2026-1046
+        - cell "Submitted"
+        - cell "High"
+        - cell "26 Dec 2026"
+        - cell "Open SF-2026-1046":
+          - button "Open SF-2026-1046":
+            - img
+      - row "DJ Dinesh Jayasinghe SF-2026-1045 In review Low 25 Dec 2026 Open SF-2026-1045":
+        - cell "DJ Dinesh Jayasinghe SF-2026-1045":
+          - text: DJ
+          - strong: Dinesh Jayasinghe
+          - text: SF-2026-1045
+        - cell "In review"
+        - cell "Low"
+        - cell "25 Dec 2026"
+        - cell "Open SF-2026-1045":
+          - button "Open SF-2026-1045":
+            - img
+      - row "SR Savin Rodrigo SF-2026-1044 Submitted Medium 25 Dec 2026 Open SF-2026-1044":
+        - cell "SR Savin Rodrigo SF-2026-1044":
+          - text: SR
+          - strong: Savin Rodrigo
+          - text: SF-2026-1044
+        - cell "Submitted"
+        - cell "Medium"
+        - cell "25 Dec 2026"
+        - cell "Open SF-2026-1044":
+          - button "Open SF-2026-1044":
+            - img
+      - row "IF Ishara Fernando SF-2026-1043 Approved Low 24 Dec 2026 Open SF-2026-1043":
+        - cell "IF Ishara Fernando SF-2026-1043":
+          - text: IF
+          - strong: Ishara Fernando
+          - text: SF-2026-1043
+        - cell "Approved"
+        - cell "Low"
+        - cell "24 Dec 2026"
+        - cell "Open SF-2026-1043":
+          - button "Open SF-2026-1043":
+            - img
+      - row "TW Tharindu Wickramasinghe SF-2026-1042 In review Low 23 Dec 2026 Open SF-2026-1042":
+        - cell "TW Tharindu Wickramasinghe SF-2026-1042":
+          - text: TW
+          - strong: Tharindu Wickramasinghe
+          - text: SF-2026-1042
+        - cell "In review"
+        - cell "Low"
+        - cell "23 Dec 2026"
+        - cell "Open SF-2026-1042":
+          - button "Open SF-2026-1042":
+            - img
+      - row "DA Dilini Abeysekera SF-2026-1041 Needs correction High 23 Dec 2026 Open SF-2026-1041":
+        - cell "DA Dilini Abeysekera SF-2026-1041":
+          - text: DA
+          - strong: Dilini Abeysekera
+          - text: SF-2026-1041
+        - cell "Needs correction"
+        - cell "High"
+        - cell "23 Dec 2026"
+        - cell "Open SF-2026-1041":
+          - button "Open SF-2026-1041":
+            - img
+      - row "RG Ruwan Gunasekara SF-2026-1040 Approved Low 22 Dec 2026 Open SF-2026-1040":
+        - cell "RG Ruwan Gunasekara SF-2026-1040":
+          - text: RG
+          - strong: Ruwan Gunasekara
+          - text: SF-2026-1040
+        - cell "Approved"
+        - cell "Low"
+        - cell "22 Dec 2026"
+        - cell "Open SF-2026-1040":
+          - button "Open SF-2026-1040":
+            - img
+      - row "SR Shalini Rajan SF-2026-1039 Submitted Low 21 Dec 2026 Open SF-2026-1039":
+        - cell "SR Shalini Rajan SF-2026-1039":
+          - text: SR
+          - strong: Shalini Rajan
+          - text: SF-2026-1039
+        - cell "Submitted"
+        - cell "Low"
+        - cell "21 Dec 2026"
+        - cell "Open SF-2026-1039":
+          - button "Open SF-2026-1039":
+            - img
+      - row "MS Malith Samarasinghe SF-2026-1038 Approved Low 19 Dec 2026 Open SF-2026-1038":
+        - cell "MS Malith Samarasinghe SF-2026-1038":
+          - text: MS
+          - strong: Malith Samarasinghe
+          - text: SF-2026-1038
+        - cell "Approved"
+        - cell "Low"
+        - cell "19 Dec 2026"
+        - cell "Open SF-2026-1038":
+          - button "Open SF-2026-1038":
+            - img
+      - row "AK Anjali Kumar SF-2026-1037 Rejected Medium 15 Dec 2026 Open SF-2026-1037":
+        - cell "AK Anjali Kumar SF-2026-1037":
+          - text: AK
+          - strong: Anjali Kumar
+          - text: SF-2026-1037
+        - cell "Rejected"
+        - cell "Medium"
+        - cell "15 Dec 2026"
+        - cell "Open SF-2026-1037":
+          - button "Open SF-2026-1037":
+            - img
+      - row "CD Chamari Dias SF-2026-1036 Approved Low 9 Dec 2026 Open SF-2026-1036":
+        - cell "CD Chamari Dias SF-2026-1036":
+          - text: CD
+          - strong: Chamari Dias
+          - text: SF-2026-1036
+        - cell "Approved"
+        - cell "Low"
+        - cell "9 Dec 2026"
+        - cell "Open SF-2026-1036":
+          - button "Open SF-2026-1036":
+            - img
+      - row "NS Nuwan Silva SF-2026-1035 Submitted Medium 2 Dec 2026 Open SF-2026-1035":
+        - cell "NS Nuwan Silva SF-2026-1035":
+          - text: NS
+          - strong: Nuwan Silva
+          - text: SF-2026-1035
+        - cell "Submitted"
+        - cell "Medium"
+        - cell "2 Dec 2026"
+        - cell "Open SF-2026-1035":
+          - button "Open SF-2026-1035":
+            - img
+  - text: Demo workspace · Synthetic data Senfin Securities Limited
+- dialog "Application review":
+  - img
+  - text: APPLICATION REVIEW
+  - button "Close review":
+    - img
+  - text: AP
+  - heading "Amara Perera" [level=2]
+  - text: SF-2026-1048 Submitted
+  - button "Overview"
+  - button "Documents"
+  - button "Assistant":
+    - img
+    - text: Assistant
+  - button "Messages"
+  - heading "Private conversation" [level=3]
+  - paragraph: No messages in this conversation.
+  - text: Reply
+  - textbox "Reply":
+    - /placeholder: Write a private reply…
+  - button "Preview reply" [disabled]:
+    - text: Preview reply
+    - img

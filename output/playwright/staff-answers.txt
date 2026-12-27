@@ -1,0 +1,286 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages":
+    - img
+    - text: Messages
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "S staff Staff workspace":
+    - text: S
+    - strong: staff
+    - text: Staff workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Overview
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: S
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Overview" [level=1]
+  - paragraph: Monitor applications and manage your review workload.
+  - img
+  - combobox "Overview period":
+    - option "Last 7 days"
+    - option "Last 30 days" [selected]
+    - option "All time"
+  - img
+  - text: PIPELINE ACTIVITY
+  - heading "Application pipeline" [level=2]
+  - paragraph: Track the flow of applications through your review desk.
+  - text: Last 7 days
+  - img
+  - img "Applications submitted over the last seven days"
+  - text: Mon Tue Wed Thu Fri Sat Sun
+  - button "Submitted 00 Awaiting review":
+    - img
+    - text: Submitted
+    - strong: "00"
+    - text: Awaiting review
+    - img
+  - button "In review 00 Being reviewed":
+    - img
+    - text: In review
+    - strong: "00"
+    - text: Being reviewed
+    - img
+  - button "Needs attention 00 Priority checks":
+    - img
+    - text: Needs attention
+    - strong: "00"
+    - text: Priority checks
+    - img
+  - button "Approved 01 Review complete":
+    - img
+    - text: Approved
+    - strong: "01"
+    - text: Review complete
+    - img
+  - img
+  - text: REVIEW WORKFLOW
+  - heading "Application queue" [level=2]
+  - button "All applications"
+  - button "Submitted"
+  - button "In review"
+  - text: 1 records
+  - table:
+    - rowgroup:
+      - row "Applicant Status Risk Submitted Open":
+        - columnheader "Applicant"
+        - columnheader "Status"
+        - columnheader "Risk"
+        - columnheader "Submitted"
+        - columnheader "Open"
+    - rowgroup:
+      - row "TA Test Applicant SF-TEST0001 Approved Low 27 Dec 2026 Open SF-TEST0001":
+        - cell "TA Test Applicant SF-TEST0001":
+          - text: TA
+          - strong: Test Applicant
+          - text: SF-TEST0001
+        - cell "Approved"
+        - cell "Low"
+        - cell "27 Dec 2026"
+        - cell "Open SF-TEST0001":
+          - button "Open SF-TEST0001":
+            - img
+  - complementary:
+    - img
+    - text: AI ASSISTED
+    - heading "Review brief" [level=2]
+    - paragraph: A quick read of your active review queue.
+    - button "0 priority applications Check flagged evidence":
+      - img
+      - strong: 0 priority applications
+      - text: Check flagged evidence
+      - img
+    - button "0 confidence checks Review extracted fields":
+      - img
+      - strong: 0 confidence checks
+      - text: Review extracted fields
+      - img
+    - button "0 awaiting review Start the next review":
+      - img
+      - strong: 0 awaiting review
+      - text: Start the next review
+      - img
+    - button "Open review assistant":
+      - img
+      - text: Open review assistant
+      - img
+    - img
+    - text: Staff decisions remain manual
+  - text: Supabase staff workspace Senfin Securities Limited
+- dialog "Application review":
+  - img
+  - text: APPLICATION REVIEW
+  - button "Close review":
+    - img
+  - text: TA
+  - heading "Test Applicant" [level=2]
+  - text: SF-TEST0001 Approved
+  - button "Overview"
+  - button "Documents"
+  - button "Assistant":
+    - img
+    - text: Assistant
+  - button "Messages"
+  - text: Submitted
+  - strong: 27 Dec, 13:19
+  - text: Review risk Low Reviewer
+  - strong: Test reviewer
+  - text: Revision
+  - strong: "1"
+  - heading "Submitted answers" [level=3]
+  - button "Hide answers"
+  - heading "Contact details recovered after approval" [level=4]
+  - paragraph: From the verified account and the applicant’s same-address choice. These details are separate from the approved answers.
+  - strong: email address
+  - text: applicant@example.invalid
+  - strong: correspondence address line1
+  - text: 12 Test Road
+  - strong: correspondence city
+  - text: Colombo
+  - alert: Mobile number missing. Ask the applicant to confirm their contact number before handover.
+  - strong: account currency
+  - text: Sample 1
+  - strong: account holder name
+  - text: Sample 2
+  - strong: account number
+  - text: "001234567812"
+  - strong: account type
+  - text: Sample 4
+  - strong: applicant category
+  - text: Sample 5
+  - strong: bank branch
+  - text: Sample 6
+  - strong: bank code
+  - text: Sample 7
+  - strong: bank mailing address
+  - text: Sample 8
+  - strong: bank name
+  - text: Sample 9
+  - strong: branch code
+  - text: Sample 10
+  - strong: communication method
+  - text: Email
+  - strong: connected business activities
+  - text: Sample 12
+  - strong: correspondence same as residential
+  - text: Sample 15
+  - strong: date of birth
+  - text: Sample 16
+  - strong: designation
+  - text: Sample 17
+  - strong: dual citizenship
+  - text: Sample 18
+  - strong: employer name
+  - text: Sample 20
+  - strong: employment status
+  - text: Sample 21
+  - strong: existing cds
+  - text: Sample 22
+  - strong: expected annual investment
+  - text: Sample 23
+  - strong: fatca crs obligations
+  - text: Sample 24
+  - strong: fatca us person
+  - text: Sample 25
+  - strong: first name
+  - text: Sample 26
+  - strong: full name
+  - text: Sample 27
+  - strong: gender
+  - text: Sample 28
+  - strong: initials
+  - text: Sample 29
+  - strong: investment horizon
+  - text: Sample 30
+  - strong: investment profile
+  - text: Sample 31
+  - strong: investment purpose
+  - text: Sample 32
+  - strong: investment strategy
+  - text: Sample 33
+  - strong: is pep
+  - text: Sample 34
+  - strong: litigation disclosure
+  - text: Sample 35
+  - strong: matches nic address
+  - text: Sample 36
+  - strong: middle names
+  - text: Sample 37
+  - strong: name with initials
+  - text: Sample 38
+  - strong: names denoted by initials
+  - text: Sample 39
+  - strong: nationality
+  - text: Sample 40
+  - strong: nic issue date
+  - text: Sample 41
+  - strong: nic number
+  - text: Sample 42
+  - strong: occupation
+  - text: Sample 43
+  - strong: personal account
+  - text: Sample 44
+  - strong: premises status
+  - text: Sample 45
+  - strong: residency
+  - text: Sample 46
+  - strong: residential address line1
+  - text: Sample 47
+  - strong: residential city
+  - text: Sample 48
+  - strong: selected broker
+  - text: Sample 49
+  - strong: source of funds
+  - text: Sample 50
+  - strong: surname
+  - text: Sample 51
+  - strong: tax residency outside sl
+  - text: Sample 52
+  - strong: tin available
+  - text: Sample 53
+  - strong: tin number
+  - text: Sample 54
+  - strong: title
+  - text: Sample 55
+  - heading "Extracted information" [level=3]
+  - heading "Review decision" [level=3]
+  - paragraph: Record a staff decision with a reason.
+  - text: Staff writes are disabled in this environment.
+- status:
+  - img
+  - text: Connected to Supabase staff workspace.
+  - button "Dismiss":
+    - img

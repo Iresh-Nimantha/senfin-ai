@@ -1,0 +1,14 @@
+- dialog "Senfin Assistant Navigation":
+  - heading "Senfin Assistant Navigation" [level=2]
+  - paragraph: Browse conversation history, manage chats, or open settings.
+  - img "Senfin"
+  - text: Senfin AI
+  - button "Close navigation menu"
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"

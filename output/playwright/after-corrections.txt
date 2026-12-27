@@ -1,0 +1,18 @@
+- dialog "Senfin messages":
+  - heading "Senfin messages" [level=2]
+  - text: Application · submitted
+  - button "Correction requests" [expanded]
+  - region "Correction requests":
+    - article:
+      - heading "Please check your residential address" [level=3]
+      - list:
+        - listitem: The address differs from the utility bill. Confirm which address is current.
+      - paragraph: Ask Senfin about this request below. A reply does not resubmit your application.
+  - article:
+    - paragraph: Senfin · 26/12/2026, 12:30:00
+    - paragraph: Thank you for submitting your application. We will contact you here if we need more information.
+  - textbox "Reply to Senfin":
+    - /placeholder: Write a private reply to Senfin
+  - button "Send reply" [disabled]
+  - status
+  - button "Close dialog"

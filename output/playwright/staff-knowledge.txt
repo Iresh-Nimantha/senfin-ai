@@ -1,0 +1,59 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Knowledge
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Knowledge" [level=1]
+  - paragraph: Publish reference documents for the customer assistant.
+  - heading "Assistant knowledge" [level=2]
+  - paragraph: Publish guidance for customers. Use public documents only. Matching titles and languages replace the previous version.
+  - paragraph: Keyword search · Add a Gemini key to enable semantic search
+  - text: Upload PDF, Markdown or text
+  - button "Upload PDF, Markdown or text" [disabled]
+  - status: Please sign in to your staff account.
+  - heading "Published documents" [level=2]
+  - text: Demo workspace · Synthetic data Senfin Securities Limited

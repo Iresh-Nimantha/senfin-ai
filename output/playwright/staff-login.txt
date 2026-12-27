@@ -1,0 +1,14 @@
+- strong: Senfin.
+- text: REVIEW DESK STAGING STAFF ACCESS
+- heading "Staff workspace" [level=1]
+- paragraph: Sign in with your authorized Supabase account to access live applications.
+- paragraph: Sign in with your staff email and password.
+- text: Email
+- textbox "Email" [required]
+- text: Password
+- textbox "Password" [required]
+- button "Continue":
+  - img
+  - text: Continue
+- img
+- text: MFA and staff permissions are required

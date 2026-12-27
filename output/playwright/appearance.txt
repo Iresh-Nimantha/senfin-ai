@@ -1,0 +1,16 @@
+- dialog "Settings":
+  - heading "Settings" [level=2]
+  - paragraph: Manage your account preferences, display language, theme, and privacy controls.
+  - tablist "Settings sections":
+    - tab "Profile"
+    - tab "Appearance" [selected]
+    - tab "Memory & privacy"
+  - paragraph: Appearance
+  - button "Light"
+  - button "Dark"
+  - button "System" [pressed]
+  - paragraph: Language
+  - button "English" [pressed]
+  - button "සිංහල"
+  - button "தமிழ்"
+  - button "Close dialog"

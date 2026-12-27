@@ -1,0 +1,85 @@
+- complementary:
+  - strong: Senfin.
+  - text: REVIEW DESK Workspace
+  - button "Overview":
+    - img
+    - text: Overview
+  - button "Applications":
+    - img
+    - text: Applications
+  - button "Documents":
+    - img
+    - text: Documents
+  - button "Messages 2":
+    - img
+    - text: Messages 2
+  - button "Handover":
+    - img
+    - text: Handover
+  - text: Governance
+  - button "Knowledge":
+    - img
+    - text: Knowledge
+  - button "Compliance":
+    - img
+    - text: Compliance
+  - button "Audit trail":
+    - img
+    - text: Audit trail
+  - button "Settings":
+    - img
+    - text: Settings
+  - button "RT Review team Demo workspace":
+    - text: RT
+    - strong: Review team
+    - text: Demo workspace
+    - img
+- banner:
+  - text: Workspace
+  - img
+  - strong: Compliance
+  - text: Staging
+  - button "Search workspace ⌘ K":
+    - img
+    - text: Search workspace ⌘ K
+  - button "Notifications":
+    - img
+  - text: RT
+- main:
+  - text: SENFIN OPERATIONS
+  - heading "Compliance" [level=1]
+  - paragraph: Review evidence checks and consent requirements.
+  - img
+  - text: EVIDENCE CHECKS
+  - heading "Compliance review" [level=2]
+  - button "Kasun Fernando 1 evidence checks · SF-2026-1047":
+    - img
+    - strong: Kasun Fernando
+    - text: 1 evidence checks · SF-2026-1047
+    - img
+  - button "Nethmi Silva 2 evidence checks · SF-2026-1046":
+    - img
+    - strong: Nethmi Silva
+    - text: 2 evidence checks · SF-2026-1046
+    - img
+  - button "Savin Rodrigo 1 evidence checks · SF-2026-1044":
+    - img
+    - strong: Savin Rodrigo
+    - text: 1 evidence checks · SF-2026-1044
+    - img
+  - button "Dilini Abeysekera 2 evidence checks · SF-2026-1041":
+    - img
+    - strong: Dilini Abeysekera
+    - text: 2 evidence checks · SF-2026-1041
+    - img
+  - button "Anjali Kumar 1 evidence checks · SF-2026-1037":
+    - img
+    - strong: Anjali Kumar
+    - text: 1 evidence checks · SF-2026-1037
+    - img
+  - button "Nuwan Silva 1 evidence checks · SF-2026-1035":
+    - img
+    - strong: Nuwan Silva
+    - text: 1 evidence checks · SF-2026-1035
+    - img
+  - text: Demo workspace · Synthetic data Senfin Securities Limited

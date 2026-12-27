@@ -1,0 +1,56 @@
+- dialog "Add your documents":
+  - heading "Add your documents" [level=2]
+  - paragraph: Select one file per document. We’ll scan them together when the set is complete.
+  - text: Prepare your private draft here.
+  - status:
+    - paragraph: Documents ready · 1 of 3
+    - paragraph: Waiting for NIC (front), NIC (back).
+    - paragraph: A bank statement or passbook counts as bank proof. Scanning waits for every selected file.
+  - checkbox "Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only."
+  - text: Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only.
+  - heading "Identity documents" [level=3]
+  - button "Choose NIC (front)":
+    - button "NIC (front)"
+    - paragraph: NIC (front)
+    - paragraph: Upload file or drop here
+  - button "Take photo for NIC (front)": Capture photo
+  - button "Choose NIC (back)":
+    - button "NIC (back)"
+    - paragraph: NIC (back)
+    - paragraph: Upload file or drop here
+  - button "Take photo for NIC (back)": Capture photo
+  - heading "Bank evidence · Choose one" [level=3]
+  - button "Replace Bank statement":
+    - button "Bank statement"
+    - paragraph: Bank statement
+    - paragraph: Replace file
+  - button "Replace with photo for Bank statement": Retake
+  - button "Replace Bank passbook":
+    - button "Bank passbook"
+    - paragraph: Bank passbook
+    - paragraph: Replace file
+  - button "Replace with photo for Bank passbook": Retake
+  - heading "Photograph · If requested" [level=3]
+  - button "Choose Selfie (conditional)":
+    - button "Selfie (conditional)"
+    - paragraph: Selfie (conditional)
+    - paragraph: Upload file or drop here
+  - button "Take photo for Selfie (conditional)": Capture photo
+  - group: Additional documents
+  - paragraph: JPG, PNG, WebP or PDF · 10 MB each · Selfies up to 5 MB
+  - paragraph: Selected files (1)
+  - button "Submit & Analyze" [disabled]
+  - text: Draft only. This does not submit your CDS application.
+  - status: Saved
+  - list:
+    - listitem:
+      - text: bank.pdf Bank statement · 713 B
+      - paragraph:
+        - status: Ready to analyze.
+      - button "Preview bank.pdf"
+      - button "Remove bank.pdf"
+      - text: Replace
+      - button "Replace bank.pdf"
+      - status
+  - group: Document privacy
+  - button "Close dialog"

@@ -1,0 +1,17 @@
+- dialog "Settings":
+  - heading "Settings" [level=2]
+  - paragraph: Manage your account preferences, display language, theme, and privacy controls.
+  - tablist "Settings sections":
+    - tab "Profile" [selected]
+    - tab "Appearance"
+    - tab "Memory & privacy"
+  - text: IS
+  - paragraph: Iresh Silva
+  - paragraph: iresh@example.invalid
+  - button "Log out"
+  - text: Display name
+  - textbox "Display name": Iresh Silva
+  - button "Save"
+  - paragraph: Changing your display name never modifies your confirmed legal KYC name.
+  - text: Authenticated email iresh@example.invalid (Verified) Confirmed legal name Not yet confirmed via KYC Phone verification status Not verified Identity verification status Not yet verified Application status No active application
+  - button "Close dialog"

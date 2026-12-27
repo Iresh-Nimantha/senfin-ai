@@ -1,0 +1,11 @@
+- dialog "Capture NIC (front)":
+  - heading "Capture NIC (front)" [level=2]
+  - paragraph: Photos are captured locally for review and camera tracks stop immediately when you close this window.
+  - list:
+    - listitem: Place the NIC card flat on a plain, dark surface.
+    - listitem: Include all four corners inside the frame.
+    - listitem: Avoid flash reflections over text or photo.
+    - listitem: Capture both front and back sides when required.
+  - button "Cancel"
+  - button "Take photo"
+  - button "Close dialog"

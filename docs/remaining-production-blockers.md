@@ -90,3 +90,15 @@ Keep the existing release hold. Verify live multi-user isolation, replacement, d
 - Existing legacy database security findings — any migration must re-review prior audit results before changing RLS policies or data models
 - Postal code validation — 5-digit codes outside approved DS-division ranges require applicant confirmation; do not fabricate
 - Geographic completeness — 9 provinces / 25 districts listed; full DS division directory and national postal code directory not yet supplied; text-based matching only, no coordinates
+
+## Phase 28 release checks
+
+- Verify Google sign-in, mobile verification, cross-user rejection, draft read-back, refresh, concurrent edits and deletion safeguards in authorized staging.
+- Verify private upload persistence, replacement, recovery, correction delivery and revised submission against real service responses.
+- Obtain approved reference data and authorization before processing private documents externally.
+- Test camera permission denial, automatic capture, glare and focus on representative phones. Exercise virtual keyboards, screen readers and long translated strings.
+- Finish translation of English-only workflow copy and verify preference persistence. Repeat the dependency audit in an approved environment.
+
+![Phase 28 release checks](phase28/m-docs.png)
+
+[Browser comparisons](phase-28-visual-verification.md) · [Verification report](phase-28-verification-report.md)

@@ -1,0 +1,56 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- banner:
+  - button "Open navigation menu"
+  - heading "senfin." [level=1]
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - img "Senfin"
+  - paragraph: senfin.
+  - paragraph: Your intelligent investment assistant
+  - heading "Hello, Iresh Silva." [level=2]
+  - paragraph: Let's make your investment journey simpler.
+  - group "Suggested actions":
+    - button "Open a CDS account"
+    - button "Learn about investing"
+    - button "Required documents"
+    - button "About Senfin"
+  - button "Start my CDS application"
+  - group "Language":
+    - button "English" [pressed]
+    - button "සිංහල"
+    - button "தமிழ்"
+  - region "Let’s prepare your CDS application":
+    - heading "Let’s prepare your CDS application" [level=2]
+    - button "Close"
+    - list "Registration progress":
+      - listitem: Verify
+      - listitem: Prepare
+      - listitem: Complete
+      - listitem: Submit
+    - status: Saved
+    - paragraph: Iresh, what is your occupation or role? I’ll use it to suggest relevant answers for you to confirm.
+    - text: Occupation or role
+    - textbox "Occupation or role":
+      - /placeholder: Software engineer, teacher or student
+    - text: Employment status
+    - combobox "Employment status":
+      - option "Choose a status if applicable" [selected]
+      - option "Employed"
+      - option "Self-employed"
+      - option "Student"
+      - option "Retired"
+      - option "Unemployed"
+    - text: Introduction (optional)
+    - textbox "Introduction (optional)":
+      - /placeholder: I work as a teacher and want to invest part of my salary.
+    - button "Add documents"
+    - button "Answer a question"
+- button "Scroll to bottom"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

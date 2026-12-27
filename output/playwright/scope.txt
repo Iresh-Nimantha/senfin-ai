@@ -1,0 +1,56 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: Today
+  - list:
+    - listitem:
+      - button "What is a dividend? Just now"
+      - button "Options for What is a dividend?"
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "What is a dividend?" [level=1]
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - log:
+    - text: What is a dividend?
+    - article:
+      - img "Senfin"
+      - paragraph: A dividend is a distribution of company earnings to shareholders. For example, a declared cash dividend of LKR 2 per eligible share pays LKR 200 on 100 eligible shares before deductions. Future dividends are not guaranteed.
+      - paragraph:
+        - link "Investor.gov · Dividend":
+          - /url: https://www.investor.gov/introduction-investing/investing-basics/glossary/dividend
+      - status: This reply was not saved. Keep this tab open and check your connection.
+      - text: Investor.gov · Dividend Application status
+      - button "Copy"
+      - button "Regenerate"
+      - button "Helpful response"
+      - button "Unhelpful response"
+    - text: Can you write a cake recipe?
+    - article:
+      - img "Senfin"
+      - paragraph: I’m Senfin AI. I can help with Senfin services, CDS applications, stock trading and investment education.
+      - status: This reply was not saved. Keep this tab open and check your connection.
+      - group "Suggested next steps":
+        - paragraph: Suggested next steps
+        - button "Dividends"
+        - button "How to start trading"
+      - text: Application status
+      - button "Copy"
+      - button "Regenerate"
+      - button "Helpful response"
+      - button "Unhelpful response"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

@@ -57,9 +57,53 @@ export function useCustomerInbox(application: string | null, open: boolean) {
   return {messages, notifications, error, status, mark, reload: () => reload(n => n+1)};
 }
 
+type RequestSummary = {
+  correctionRequestId: string;
+  applicantVisibleExplanation: string;
+  correctionItems: {applicantVisibleReason: string; requiredAction: string}[];
+};
+
+function CorrectionRequests({application}: {application:string}) {
+  const [requests, setRequests] = useState<RequestSummary[]>();
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      setError('');
+      try {
+        const response = await fetch('/api/applications/' + encodeURIComponent(application) + '/corrections', {
+          signal: controller.signal, cache: 'no-store',
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (data.schemaStatus !== 'ok' || !Array.isArray(data.requests)) throw Error();
+        if (!controller.signal.aborted) setRequests(data.requests);
+      } catch {
+        if (!controller.signal.aborted) setError('Unable to check correction requests.');
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [application, attempt]);
+  return <section aria-label="Correction requests" className="grid gap-3 break-words" aria-live="polite">
+    {error ? <p>{error} <Button variant="outline" onClick={() => retry(n => n+1)}>Retry</Button></p>
+      : !requests ? <p>Checking requests…</p>
+      : !requests.length ? <p>No active correction requests.</p>
+      : requests.map(request => <article className="rounded-xl border p-4" key={request.correctionRequestId}>
+          <h3 className="font-semibold">{request.applicantVisibleExplanation}</h3>
+          <ul className="list-disc pl-5">
+            {request.correctionItems.map((item,i) => <li key={i}>{item.applicantVisibleReason} {item.requiredAction}</li>)}
+          </ul>
+          <p className="mt-2 text-muted-foreground">Ask Senfin about this request below. A reply does not resubmit your application.</p>
+        </article>)}
+  </section>;
+}
+
 export function CustomerInbox({application, inbox, close}: {
   application: string | null; inbox: ReturnType<typeof useCustomerInbox>; close: () => void;
 }) {
+  const [showRequests, setShowRequests] = useState(false);
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -83,22 +127,27 @@ export function CustomerInbox({application, inbox, close}: {
     } finally { setBusy(false); }
   }
   return <Dialog open onOpenChange={value => {if (!value) close();}}>
-    <DialogContent className="max-h-[85vh] overflow-auto">
+    <DialogContent className="message-sheet sm:max-w-2xl max-h-[90dvh] overflow-auto">
       <DialogHeader><DialogTitle>Senfin messages</DialogTitle></DialogHeader>
       {application ? <>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent p-3">
+          <span>Application · {inbox.status?.replaceAll('_',' ') || 'Checking status'}</span>
+          <Button variant="outline" aria-expanded={showRequests} onClick={() => setShowRequests(open => !open)}>Correction requests</Button>
+        </div>
+        {showRequests && <CorrectionRequests key={application} application={application} />}
         {inbox.notifications.filter(item => item.kind === 'status' && !item.archived).map(item =>
           <div key={item.id} className="rounded-lg bg-muted p-3 text-sm">
             {item.body} · {item.timestampLabel}
             {!item.read && <Button variant="ghost" onClick={() => inbox.mark(item.id)}>Mark read</Button>}
           </div>)}
-        {inbox.messages.map(message => <article key={message.id} className="rounded-lg border p-3 text-sm">
+        {inbox.messages.map(message => <article key={message.id} className={'max-w-[88%] rounded-2xl p-4 '+(message.sender_kind==='staff'?'mr-auto border bg-surface':'ml-auto bg-accent')}>
           <p className="font-medium">{message.sender_kind === 'staff' ? 'Senfin' : 'You'} · {new Date(message.created_at).toLocaleString('en-GB')}</p>
           <p className="whitespace-pre-wrap break-words">{message.message_body}</p>
           {inbox.notifications.some(n => n.id === message.id && !n.read) &&
             <Button variant="ghost" onClick={() => inbox.mark(message.id)}>Mark read</Button>}
         </article>)}
         {!inbox.messages.length && <p>Messages appear here after a reviewer is assigned.</p>}
-        <textarea aria-label="Reply to Senfin" className="rounded-lg border bg-background p-3" maxLength={4000}
+        <textarea placeholder="Write a private reply to Senfin" aria-label="Reply to Senfin" className="rounded-lg border bg-background p-3" maxLength={4000}
           disabled={busy} value={body} onChange={event => {request.current = undefined; setBody(event.target.value);}} />
         <Button disabled={busy || !body.trim()} onClick={send}>{busy ? 'Sending…' : 'Send reply'}</Button>
       </> : <p>Open your application to contact your reviewer.</p>}

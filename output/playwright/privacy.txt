@@ -1,0 +1,47 @@
+- dialog "Settings":
+  - heading "Settings" [level=2]
+  - paragraph: Manage your account preferences, display language, theme, and privacy controls.
+  - tablist "Settings sections":
+    - tab "Profile"
+    - tab "Appearance"
+    - tab "Memory & privacy" [selected]
+  - text: How your data is separated
+  - paragraph: AI conversational memory
+  - paragraph: Optional non-sensitive preferences (language, response length, CDS familiarity).
+  - paragraph: Conversation history
+  - paragraph: Your past chat threads. Deleting AI memory does not delete your chat history.
+  - paragraph: Applicant profile
+  - paragraph: Display name, verified mobile number, and Google account identity.
+  - paragraph: Official KYC records
+  - paragraph: NIC, bank, and application details are never stored in general AI memory.
+  - heading "Manage personal information" [level=3]
+  - combobox "Information to manage":
+    - option "A draft detail" [selected]
+    - option "Unsubmitted preparation draft"
+    - option "AI memory"
+    - option "Saved personalization"
+    - option "Personal chat history"
+    - option "Uploaded document"
+    - option "All eligible information"
+    - option "Account"
+  - combobox "Draft detail":
+    - option "Choose a saved detail" [selected]
+  - status
+  - button "Review changes" [disabled]
+  - paragraph: Personalization controls
+  - text: Personalized responses Allow the assistant to adapt replies using saved non-sensitive preferences.
+  - checkbox "Personalized responses Allow the assistant to adapt replies using saved non-sensitive preferences." [checked]
+  - text: Learn preferences from chats Automatically save explicit style or language preferences (never sensitive KYC data).
+  - checkbox "Learn preferences from chats Automatically save explicit style or language preferences (never sensitive KYC data)." [checked]
+  - paragraph: Response style
+  - button "concise" [pressed]
+  - button "detailed"
+  - paragraph: Explanation level
+  - button "beginner" [pressed]
+  - button "standard"
+  - paragraph: Saved AI memory (0)
+  - paragraph: No optional memory items are saved right now. Raw NIC numbers, passports, bank numbers, OTPs, and secrets are automatically blocked.
+  - paragraph: Composer draft
+  - paragraph: Unsent message drafts stay stored locally in your browser.
+  - button "Clear draft"
+  - button "Close dialog"

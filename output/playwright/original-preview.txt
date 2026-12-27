@@ -1,0 +1,9 @@
+- dialog "Bank statement":
+  - heading "Bank statement" [level=2]
+  - paragraph: bank.pdf · 713 B
+  - button "Zoom out"
+  - text: 100%
+  - button "Zoom in"
+  - button "Rotate preview": Rotate
+  - img "bank.pdf"
+  - button "Close dialog"

@@ -1,0 +1,62 @@
+- link "Skip to main content":
+  - /url: "#main-content"
+- complementary "Conversation sidebar":
+  - img "Senfin"
+  - text: Senfin AI
+  - button "New chat"
+  - searchbox "Search conversations"
+  - text: Conversations
+  - button "Show archived"
+  - paragraph: No conversations yet
+  - paragraph: Start a chat and your saved history will appear here.
+  - button "Settings"
+  - button "Help & support"
+- banner:
+  - button "Collapse sidebar" [expanded]
+  - heading "senfin." [level=1]
+  - button "Messages"
+  - button "Notifications"
+  - button "Open account menu": IS
+- main:
+  - region "Check your prepared details":
+    - heading "Check your prepared details" [level=2]
+    - button "Back to chat"
+    - status: Scan complete. NIC (front) · Local scan · 3 fields • NIC (back) · Local scan · 2 fields • Bank statement · Local scan · 4 fields. Check the English fields and confirm each suggestion.
+    - list "Registration progress":
+      - listitem: 1 Verify
+      - listitem: 2 Add documents
+      - listitem: 3 Review details
+      - listitem: 4 Complete application
+    - status: Saved
+    - paragraph: Check the details you’ve shared. Open a section to make changes.
+    - paragraph: Broker · Senfin Securities Limited
+    - paragraph: Legal name and bank holder · Names match
+    - paragraph: Residential address · 12 Test Road, Kandy
+    - group: Personal and contact details
+    - group:
+      - text: Bank details3 to review
+      - paragraph: Settlement / dividend bank
+      - strong: Test Bank
+      - paragraph: Review needed
+      - button "Review"
+      - paragraph: Account holder name
+      - strong: Iresh Silva
+      - paragraph: Review needed
+      - button "Review"
+      - paragraph: Account number
+      - strong: •••• 5678
+      - paragraph: Review needed
+      - button "Review"
+      - button "Confirm these 2 answers"
+    - button "Answer a question about this section"
+    - button "Fill my application"
+    - button "Continue"
+    - button "Review my details"
+    - button "Check progress"
+    - button "Add documents"
+- form "Send message":
+  - button "Add documents"
+  - text: Ask about CDS accounts...
+  - textbox "Ask about CDS accounts..."
+  - button "Send message" [disabled]
+  - paragraph: Enter to send · Shift+Enter for new line

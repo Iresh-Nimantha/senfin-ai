@@ -1,0 +1,12 @@
+- dialog "Bank statement":
+  - heading "Bank statement" [level=2]
+  - paragraph: two.pdf · 913 B
+  - button "Zoom out"
+  - text: 100%
+  - button "Zoom in"
+  - button "Rotate preview": Rotate
+  - img "two.pdf"
+  - button "Previous" [disabled]
+  - text: 1 / 2
+  - button "Next"
+  - button "Close dialog"
