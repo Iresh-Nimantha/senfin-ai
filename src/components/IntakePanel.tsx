@@ -540,6 +540,9 @@ function ApplicationCard({ language, applicationId, documents, live, brokerStatu
       wait(false);
     }
   }
+  useEffect(() => {
+    if (brokerStatus === 'in_progress') setSubmitted('');
+  }, [brokerStatus]);
   const finalStatus = ['under_review', 'approved', 'rejected'].includes(brokerStatus)
     ? brokerStatus : submitted || brokerStatus || context?.applicationStatus || '';
   if (['submitted','under_review','approved','rejected'].includes(finalStatus)) {

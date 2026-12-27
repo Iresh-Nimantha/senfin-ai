@@ -196,6 +196,7 @@ function usePrivateDraft(owner?: string) {
     offerChange,
     confirmChange,
     replaceEvidence, applyScanBatch,
+    applicationId: current.current?.applicationId ?? null,
     revision: current.current?.revision??0,
     add,
     view,

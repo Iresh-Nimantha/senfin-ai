@@ -80,7 +80,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -102,7 +102,7 @@ export function registerPhase16Routes(app: Express): void {
       });
       noStore(res);
       res.json({
-        schemaStatus: own === 'schema_pending' ? 'schema_pending' : 'ok',
+        schemaStatus: 'ok',
         engineVersion: COMMUNICATION_ENGINE_VERSION,
         ...pageRes.page,
         unread,
@@ -125,7 +125,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -172,7 +172,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -225,7 +225,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -257,7 +257,7 @@ export function registerPhase16Routes(app: Express): void {
       noStore(res);
       res.json({
         ok: true,
-        schemaStatus: own === 'schema_pending' ? 'schema_pending' : 'ok',
+        schemaStatus: 'ok',
         liveBrokerPersistenceConfigured: config.supabasePublishableKeyConfigured,
         idempotentReplay: result.idempotentReplay,
         message: result.message,
@@ -284,7 +284,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -318,7 +318,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -355,7 +355,7 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -382,13 +382,13 @@ export function registerPhase16Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
       noStore(res);
       res.json({
-        schemaStatus: own === 'schema_pending' ? 'schema_pending' : 'ok',
+        schemaStatus: 'ok',
         events: listBrokerEventsForApplication(idCheck.data, caller.user.id),
       });
     } catch (error) {

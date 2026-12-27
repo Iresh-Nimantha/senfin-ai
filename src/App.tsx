@@ -186,7 +186,7 @@ function SenfinAssistantWorkspace() {
 
   const auth = useAuth();
   const intake=useIntake();
-  const applicationId = workflowBarData?.applicationId ?? null;
+  const applicationId = intake.applicationId ?? workflowBarData?.applicationId ?? null;
   const inbox = useCustomerInbox(applicationId, messagesDialogOpen);
   async function startApplication() {
     const response = await fetch('/api/applications', {
@@ -603,14 +603,14 @@ function SenfinAssistantWorkspace() {
         return;
       }
       if (auth.authenticated && auth.profile?.emailVerified) {
-        if ((workflowBarData?.applicationId || Object.values(intake.draft).some(f=>f.value && !f.rejected)) &&
+        if ((applicationId || Object.values(intake.draft).some(f=>f.value && !f.rejected)) &&
             /^(?:(?:please|help me|i want to|let me) )?(?:continue|resume|start|open|register|apply)(?: (?:for |my |a |the |new )*(?:cds )?(?:account|registration|application)(?: registration)?)?[.!?]*$/i.test(prompt)) {
           intake.show('Application');
           setComposerValue('');
           return;
         }
         if (/^(?:open|start|apply for) (?:a |my )?(?:cds account|cds application|registration)[.!]?$/i.test(prompt)) {
-          intake.show(Object.values(intake.draft).some(field=>field.value && !field.rejected) || workflowBarData?.applicationId ? 'Application' : 'Prepare');
+          intake.show(Object.values(intake.draft).some(field=>field.value && !field.rejected) || applicationId ? 'Application' : 'Prepare');
           setComposerValue('');
           return;
         }
@@ -1220,7 +1220,7 @@ function SenfinAssistantWorkspace() {
           {!intake.view && !intake.change && (activeConversation ? (
             <MessageList
               messages={activeConversation.messages}
-              renderTask={intent => <ChatTask intent={intent} t={t} hasDraft={Boolean(workflowBarData?.applicationId)}
+              renderTask={intent => <ChatTask intent={intent} t={t} hasDraft={Boolean(applicationId)}
                 renderPanel={kind => (
                   <Suspense fallback={<p>Loading…</p>}>
                     {kind === 'documents' ? (
@@ -1278,8 +1278,8 @@ function SenfinAssistantWorkspace() {
               }}
               authenticated={auth.authenticated}
               authenticatedDisplayName={auth.authenticated ? auth.profile?.displayName : null}
-              onResume={auth.profile?.emailVerified ? () => intake.show(workflowBarData?.applicationId ? 'Application' : Object.values(intake.draft).some(field=>field.value)?'Review':'Prepare') : undefined}
-              hasSavedDraft={!!workflowBarData?.applicationId || Object.values(intake.draft).some(field=>field.value)}
+              onResume={auth.profile?.emailVerified ? () => intake.show(applicationId ? 'Application' : Object.values(intake.draft).some(field=>field.value)?'Review':'Prepare') : undefined}
+              hasSavedDraft={!!applicationId || Object.values(intake.draft).some(field=>field.value)}
               contextualSuggestions={auth.context?.suggestions ?? null}
               onSelectPrompt={(prompt) => void sendPrompt(prompt)}
             />
@@ -1344,7 +1344,7 @@ function SenfinAssistantWorkspace() {
             onOpenChange={setAttachmentDialogOpen}
             authenticated={auth.authenticated}
             emailVerified={Boolean(auth.profile?.emailVerified)}
-            applicationId={workflowBarData?.applicationId ?? null}
+            applicationId={applicationId}
             uploadsEnabled={documentUploadsEnabled}
             onOpenProfile={() => {
               setAttachmentDialogOpen(false);
@@ -1365,6 +1365,11 @@ function SenfinAssistantWorkspace() {
 
         {messagesDialogOpen && (
           <CustomerInbox key={applicationId} application={applicationId} inbox={inbox}
+            onReview={() => {
+              setMessagesDialogOpen(false);
+              void intake.refresh();
+              intake.show('Application');
+            }}
             close={() => setMessagesDialogOpen(false)} />
         )}
 

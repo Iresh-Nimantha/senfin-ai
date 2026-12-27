@@ -105,7 +105,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -125,7 +125,7 @@ export function registerPhase17Routes(app: Express): void {
       });
       noStore(res);
       res.json({
-        schemaStatus: own === 'schema_pending' ? 'schema_pending' : 'ok',
+        schemaStatus: 'ok',
         engineVersion: CORRECTION_ENGINE_VERSION,
         rulesetVersion: CORRECTION_RULESET_VERSION,
         requests: result.requests,
@@ -149,7 +149,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -182,7 +182,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -221,7 +221,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -263,7 +263,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -301,7 +301,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -338,7 +338,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -371,7 +371,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -419,7 +419,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -477,7 +477,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -539,7 +539,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -576,7 +576,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -629,7 +629,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -683,7 +683,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -750,7 +750,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }
@@ -803,7 +803,7 @@ export function registerPhase17Routes(app: Express): void {
       const caller = await requireAuthenticatedCaller(supabase);
       const repo = new ExtractionRepository(supabase);
       const own = await repo.verifyApplicationOwnership(caller.user.id, idCheck.data);
-      if (own === 'forbidden') {
+      if (own !== 'ok') {
         res.status(403).json({ error: 'Access denied.' });
         return;
       }

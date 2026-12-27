@@ -1,5 +1,9 @@
 # Remaining production blockers
 
+**Latest status** · [Supabase staging results and production protection rollout](phase-28-staging-verification.md). The approved legacy RLS migration is complete. Earlier deployment holds for that migration are historical. Application release remains on hold.
+
+## Historical checks
+
 ## Phase 27 follow-up on 27 December 2026
 
 Keep the existing release hold. Verify live multi-user isolation, replacement, deletion and write rollback with authorized staging accounts. Confirm external document-processing approval and retention before enabling remote document intelligence. Validate OCR, ambiguous multilingual questions and evidence quality on a representative approved benchmark. Review reference publications and regulatory updates with Senfin. No approved live quote feed or trading execution exists. Complete the dependency advisory audit in an authorized environment. See [Phase 27 verification](phase-27-verification-report.md).

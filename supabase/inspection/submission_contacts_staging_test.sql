@@ -1,5 +1,6 @@
 DO $test$
 DECLARE
+  base_revision integer;
   actor uuid;
   app uuid;
   docs uuid[];
@@ -10,11 +11,11 @@ DECLARE
   rev integer;
   missing text;
 BEGIN
-  SELECT a.user_id,a.id,u.email INTO STRICT actor,app,contact
+  SELECT a.user_id,a.id,u.email,f.revision INTO STRICT actor,app,contact,base_revision
     FROM public.onboarding_applications a
     JOIN public.senfin_applicant_drafts f ON f.user_id=a.user_id
     JOIN auth.users u ON u.id=a.user_id
-    WHERE a.status='draft' AND f.revision=72 AND f.payload->'full_legal_name'->>'value'='Test Applicant'
+    WHERE a.status='draft' AND f.payload->'full_legal_name'->>'value'='Test Applicant'
       AND f.payload->'nic_number'->>'value'='199000100001' AND a.broker_code='senfin';
   SELECT array_agg(id ORDER BY id) INTO docs FROM public.senfin_documents WHERE application_id=app AND status<>'rejected'
     AND original_filename LIKE 'TEST-26-%';
@@ -27,24 +28,25 @@ BEGIN
   supplied:=supplied||jsonb_build_object('email_address',contact,'correspondence_address_line1','12 First Road','correspondence_city','Negombo');
   SELECT coalesce(max(revision),0) INTO rev FROM public.application_details WHERE application_id=app;
   BEGIN
-    UPDATE public.senfin_applicant_drafts SET payload=draft,revision=73 WHERE user_id=actor AND revision=72;
+    UPDATE public.senfin_applicant_drafts SET payload=draft,revision=base_revision+1 WHERE user_id=actor AND revision=base_revision;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Stale staging fixture'; END IF;
     PERFORM set_config('request.jwt.claim.sub',actor::text,true);
     SET LOCAL ROLE authenticated;
     FOREACH missing IN ARRAY ARRAY['email_address','communication_method','mobile_number','employer_name','account_holder_name','correspondence_city','investment_strategy'] LOOP
       BEGIN
-        PERFORM public.senfin_customer_submit(app,73,rev,supplied-missing,docs,'senfin-review-v1');
+        PERFORM public.senfin_customer_submit(app,base_revision+1,rev,supplied-missing,docs,'senfin-review-v1');
         RAISE EXCEPTION 'Unexpected success with missing %',missing;
       EXCEPTION WHEN raise_exception THEN
         IF SQLERRM NOT IN ('Required answers missing','Check contact details','Check verified phone') THEN RAISE; END IF;
       END;
     END LOOP;
     BEGIN
-      PERFORM public.senfin_customer_submit(app,73,rev,supplied||'{"email_address":"wrong@example.com"}',docs,'senfin-review-v1');
+      PERFORM public.senfin_customer_submit(app,base_revision+1,rev,supplied||'{"email_address":"wrong@example.com"}',docs,'senfin-review-v1');
       RAISE EXCEPTION 'Unexpected email substitution';
     EXCEPTION WHEN raise_exception THEN
       IF SQLERRM <> 'Check contact details' THEN RAISE; END IF;
     END;
-    PERFORM public.senfin_customer_submit(app,73,rev,supplied,docs,'senfin-review-v1');
+    PERFORM public.senfin_customer_submit(app,base_revision+1,rev,supplied,docs,'senfin-review-v1');
     SELECT answers INTO STRICT saved FROM public.application_details WHERE application_id=app;
     IF saved IS DISTINCT FROM supplied THEN RAISE EXCEPTION 'Incomplete readback'; END IF;
     RAISE SQLSTATE 'P2222' USING MESSAGE='Rollback synthetic review';

@@ -63,7 +63,17 @@ type RequestSummary = {
   correctionItems: {applicantVisibleReason: string; requiredAction: string}[];
 };
 
-function CorrectionRequests({application}: {application:string}) {
+function CorrectionRequests({application, inbox, onReview}: {
+  application: string;
+  inbox: ReturnType<typeof useCustomerInbox>;
+  onReview: () => void;
+}) {
+  // The desk persists its applicant-facing instructions as a staff message.
+  // Never derive editing permissions from message content.
+  const reopened = inbox.status === 'in_progress';
+  const instruction = reopened && [...inbox.messages].reverse().find(message =>
+    message.sender_kind === 'staff' && (message.message_body.includes('\nPlease update: ') ||
+      message.message_body.startsWith('Please review the suggested values in your draft')));
   const [requests, setRequests] = useState<RequestSummary[]>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -87,9 +97,17 @@ function CorrectionRequests({application}: {application:string}) {
     return () => controller.abort();
   }, [application, attempt]);
   return <section aria-label="Correction requests" className="grid gap-3 break-words" aria-live="polite">
+    {instruction && <article className="rounded-xl border p-4">
+      <h3 className="font-semibold">Latest correction instructions from Senfin</h3>
+      <p className="whitespace-pre-wrap">{instruction.message_body}</p>
+      <p className="my-2">Update only the requested items. Review and confirm the application again to resubmit.</p>
+      <Button onClick={onReview}>Review application</Button>
+    </article>}
     {error ? <p>{error} <Button variant="outline" onClick={() => retry(n => n+1)}>Retry</Button></p>
       : !requests ? <p>Checking requests…</p>
-      : !requests.length ? <p>No active correction requests.</p>
+      : !requests.length ? (instruction ? null : <p>{reopened
+          ? 'Check the messages below for instructions before changing your application.'
+          : 'No active correction requests.'}</p>)
       : requests.map(request => <article className="rounded-xl border p-4" key={request.correctionRequestId}>
           <h3 className="font-semibold">{request.applicantVisibleExplanation}</h3>
           <ul className="list-disc pl-5">
@@ -100,8 +118,8 @@ function CorrectionRequests({application}: {application:string}) {
   </section>;
 }
 
-export function CustomerInbox({application, inbox, close}: {
-  application: string | null; inbox: ReturnType<typeof useCustomerInbox>; close: () => void;
+export function CustomerInbox({application, inbox, onReview, close}: {
+  application: string | null; inbox: ReturnType<typeof useCustomerInbox>; onReview: () => void; close: () => void;
 }) {
   const [showRequests, setShowRequests] = useState(false);
   const [body, setBody] = useState('');
@@ -134,7 +152,7 @@ export function CustomerInbox({application, inbox, close}: {
           <span>Application · {inbox.status?.replaceAll('_',' ') || 'Checking status'}</span>
           <Button variant="outline" aria-expanded={showRequests} onClick={() => setShowRequests(open => !open)}>Correction requests</Button>
         </div>
-        {showRequests && <CorrectionRequests key={application} application={application} />}
+        {showRequests && <CorrectionRequests key={application} application={application} inbox={inbox} onReview={onReview} />}
         {inbox.notifications.filter(item => item.kind === 'status' && !item.archived).map(item =>
           <div key={item.id} className="rounded-lg bg-muted p-3 text-sm">
             {item.body} · {item.timestampLabel}

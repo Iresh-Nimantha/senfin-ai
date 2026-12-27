@@ -121,18 +121,25 @@ const DOC_TYPE_LABELS: Readonly<Record<ClientDocumentType, Record<SupportedLang,
 };
 
 function DocumentTarget({
+  language,
   label,
   count,
   onFiles,
   onCamera,
   onReject,
 }: {
+  language: SupportedLang;
   label: string;
   count: number;
   onFiles: (files: File[]) => void;
   onCamera: () => void;
   onReject: () => void;
 }) {
+  const copy = {
+    en: {replace:'Replace file',choose:'Upload file or drop here',drop:'Drop here',take:'Capture photo',retake:'Retake'},
+    si: {replace:'ගොනුව මාරු කරන්න',choose:'ගොනුවක් තෝරන්න හෝ මෙතැනට අදින්න',drop:'මෙතැනට දමන්න',take:'ඡායාරූපයක් ගන්න',retake:'නැවත ගන්න'},
+    ta: {replace:'கோப்பை மாற்றவும்',choose:'கோப்பைத் தேர்ந்தெடுக்கவும் அல்லது இங்கே இழுக்கவும்',drop:'இங்கே விடவும்',take:'படம் எடுக்கவும்',retake:'மீண்டும் எடுக்கவும்'}
+  }[language];
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     multiple: false,
     maxFiles: 1,
@@ -155,24 +162,24 @@ function DocumentTarget({
       )}
     >
       <div
-        {...getRootProps({ role: 'button', 'aria-label': (count ? 'Replace ' : 'Choose ') + label })}
+        {...getRootProps({ role: 'button', 'aria-label': language !== 'en' ? (count ? copy.replace : copy.choose) + ' ' + label : (count ? 'Replace ' : 'Choose ') + label })}
         className="cursor-pointer rounded-xl p-3 focus-visible:ring-2 focus-visible:ring-primary"
       >
         <input {...getInputProps()} aria-label={label} />
         <Upload className="mb-3 h-4 w-4 text-primary" aria-hidden="true" />
         <p className="text-sm font-medium">{label}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {isDragActive ? 'Drop here' : count ? 'Replace file' : 'Upload file or drop here'}
+          {isDragActive ? copy.drop : count ? copy.replace : copy.choose}
         </p>
       </div>
       <button
         type="button"
-        aria-label={(count ? 'Replace with photo for ' : 'Take photo for ') + label}
-        title="Take photo"
+        aria-label={language !== 'en' ? (count ? copy.retake : copy.take) + ' ' + label : (count ? 'Replace with photo for ' : 'Take photo for ') + label}
+        title={copy.take}
         onClick={onCamera}
         className="mb-3 ml-3 inline-flex min-h-11 items-center gap-2 rounded-xl border bg-surface-elevated px-3 text-sm font-medium text-primary hover:bg-accent"
       >
-        <Camera className="h-4 w-4" aria-hidden="true" /> {count ? "Retake" : "Capture photo"}
+        <Camera className="h-4 w-4" aria-hidden="true" /> {count ? copy.retake : copy.take}
       </button>
     </div>
   );
@@ -946,7 +953,9 @@ export function DocumentCollectionDialog({
           {groqAvailable && intake.ready && (
             <label className="flex items-start gap-2 text-xs text-muted-foreground">
               <input type="checkbox" checked={externalConsent} onChange={e=>setExternalConsent(e.target.checked)} />
-              Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only.
+              {{en:'Allow Groq to check extracted text for this session, including identity, address and bank details. Leave unchecked for local scanning only.',
+                si:'මෙම සැසියේදී හැඳුනුම්පත්, ලිපින සහ බැංකු තොරතුරු ඇතුළු ලබාගත් පෙළ Groq වෙත යවා පරීක්ෂා කිරීමට ඉඩ දෙන්න. මෙම උපාංගයේ පමණක් පරීක්ෂා කිරීමට මෙය තෝරා නොගන්න.',
+                ta:'இந்த அமர்வில் அடையாளம், முகவரி மற்றும் வங்கி விவரங்கள் உட்பட பிரித்தெடுத்த உரையை Groq சேவைக்கு அனுப்பிச் சரிபார்க்க அனுமதிக்கவும். இந்தச் சாதனத்தில் மட்டும் சரிபார்க்க இதைத் தேர்ந்தெடுக்க வேண்டாம்.'}[language]}
             </label>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -969,7 +978,7 @@ export function DocumentCollectionDialog({
                 type==='bank_statement' ? {en:'Bank evidence · Choose one',si:'බැංකු ලේඛනයක් තෝරන්න',ta:'ஒரு வங்கிச் சான்றைத் தேர்ந்தெடுக்கவும்'}[language] :
                 batch.required.includes('selfie')?'Photograph':'Photograph · If requested'}
               </h3>}
-              <DocumentTarget
+              <DocumentTarget language={language}
                 key={type}
                 label={DOC_TYPE_LABELS[type][language]}
                 count={occupied(type)}
@@ -988,7 +997,7 @@ export function DocumentCollectionDialog({
             ))}
           </div>
           <details className="text-sm" open={batch.missing.some(slot => ['address_proof','tin_evidence'].includes(slot)) || undefined}>
-            <summary className="cursor-pointer py-2">Additional documents</summary>
+            <summary className="cursor-pointer py-2">{{en:'Additional documents',si:'අමතර ලේඛන',ta:'கூடுதல் ஆவணங்கள்'}[language]}</summary>
             <p className="mb-3 text-xs text-muted-foreground">For a different residential address, prepare a utility bill or bank statement from the last three months. Broker letters, contract notes and dividend warrants cannot serve as billing proof.</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {(['address_proof', 'tin_evidence', 'broker_requested'] as ClientDocumentType[])
@@ -1001,7 +1010,7 @@ export function DocumentCollectionDialog({
                         !!intake.draft.residential_address_line1?.value),
                 )
                 .map((type) => (
-                  <DocumentTarget
+                  <DocumentTarget language={language}
                     key={type}
                     label={DOC_TYPE_LABELS[type][language]}
                     count={occupied(type)}

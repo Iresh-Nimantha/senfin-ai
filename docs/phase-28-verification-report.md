@@ -1,5 +1,9 @@
 # Phase 28 · Applicant onboarding
 
+**Latest status** · [Supabase staging results and production protection rollout](phase-28-staging-verification.md). The approved legacy RLS migration is complete. Earlier deployment holds for that migration are historical. Application release remains on hold.
+
+## Historical checks
+
 27 December 2026 · Local verification · Release gates remain open
 
 [Open the 45-screen gallery](phase-28-gallery.html) · [39 paired comparisons and six additional states](phase-28-visual-verification.md) · [UI measurements](phase-28-ui-ux-audit.md)
