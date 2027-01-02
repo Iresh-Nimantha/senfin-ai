@@ -76,6 +76,7 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(applySecurityHeaders);
   app.use('/api/intake', express.json({ limit: '140kb' }));
+  app.use('/api/extraction/analyze-image', express.json({ limit: '16mb' }));
   app.use(express.json({ limit: '64kb' }));
 
   // Only serve the worker, bundled WASM and trained language files used for local OCR.
@@ -466,7 +467,7 @@ async function startServer() {
     }
   }
 
-  httpServer.listen(config.port, config.nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1', () => {
+  httpServer.listen(config.port, '0.0.0.0', () => {
     console.log(`Senfin AI CDS Onboarding Assistant listening on http://localhost:${config.port}`);
     if (config.configIssues.length > 0) {
       console.warn(`[config] Notice: ${config.configIssues.join(' ')}`);

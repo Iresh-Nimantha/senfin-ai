@@ -25,13 +25,34 @@ export function recognizedLabels(type: string, header: string): ObservedValue[] 
     if (value) observed.push({ key, original, value });
   }
   function date(value: string) {
-    const parts = value.split(/[-./]/);
-    if (parts[2]?.length === 4) parts.reverse();
-    if (parts.length !== 3 || parts[0].length !== 4) return '';
-    const iso = parts.map((part) => part.padStart(2, '0')).join('-');
-    return Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso
-      ? iso
-      : '';
+    const cleaned = value.trim();
+    const parts = cleaned.split(/[-./]/);
+    if (parts.length === 3 && /^\d+$/.test(parts[0]) && /^\d+$/.test(parts[1]) && /^\d+$/.test(parts[2])) {
+      if (parts[2].length === 4) parts.reverse();
+      if (parts[0].length === 4) {
+        const iso = parts.map((part) => part.padStart(2, '0')).join('-');
+        if (Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso) return iso;
+      }
+    }
+    const months: Record<string, string> = {
+      jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03',
+      apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07',
+      aug: '08', august: '08', sep: '09', sept: '09', september: '09',
+      oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12',
+    };
+    const m1 = cleaned.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-/.]+([A-Za-z]{3,9})\.?[\s\-/.]+(\d{2}|\d{4})$/);
+    if (m1 && months[m1[2].toLowerCase()]) {
+      const yr = m1[3].length === 4 ? m1[3] : (Number(m1[3]) <= (new Date().getUTCFullYear() % 100) + 10 ? `20${m1[3]}` : `19${m1[3]}`);
+      const iso = `${yr}-${months[m1[2].toLowerCase()]}-${m1[1].padStart(2, '0')}`;
+      return Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso ? iso : '';
+    }
+    const m2 = cleaned.match(/^([A-Za-z]{3,9})\.?[\s\-/.]+(\d{1,2})(?:st|nd|rd|th)?,?[\s\-/.]+(\d{2}|\d{4})$/);
+    if (m2 && months[m2[1].toLowerCase()]) {
+      const yr = m2[3].length === 4 ? m2[3] : (Number(m2[3]) <= (new Date().getUTCFullYear() % 100) + 10 ? `20${m2[3]}` : `19${m2[3]}`);
+      const iso = `${yr}-${months[m2[1].toLowerCase()]}-${m2[2].padStart(2, '0')}`;
+      return Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso ? iso : '';
+    }
+    return '';
   }
   if (type === 'company_registration') {
     capture('company_name', /^[ 	]*(?:name of (?:the )?company|company name)[ 	]*:[ 	]*([^\r\n]+)/im);
@@ -43,7 +64,39 @@ export function recognizedLabels(type: string, header: string): ObservedValue[] 
     capture('surname', /^[ 	]*surname[ 	]*:[ 	]*([A-Z][A-Z .'-]+)/im);
     capture('names_denoted_by_initials', /^[ 	]*given names?[ 	]*:[ 	]*([A-Z][A-Z .'-]+)/im);
     capture('nationality', /^[ 	]*nationality[ 	]*:[ 	]*([A-Z][A-Z .'-]+)/im);
+    capture('passport_number', /^[ 	]*(?:passport\s*(?:no\.?|number))[ 	]*:?[ 	]*([A-Z0-9]{6,12})/im);
+    capture('date_of_birth', /^[ 	]*(?:date of birth|dob)[ 	]*:?[ 	]*(\d{1,2}(?:st|nd|rd|th)?[\s\-/.]+(?:[A-Za-z]{3,9}|\d{1,2})[\s\-/.]+\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/im, date);
+    capture('passport_expiry_date', /^[ 	]*(?:date of expiry|expiry date|expires)[ 	]*:?[ 	]*(\d{1,2}(?:st|nd|rd|th)?[\s\-/.]+(?:[A-Za-z]{3,9}|\d{1,2})[\s\-/.]+\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/im, date);
     capture('gender', /^[ 	]*(?:sex|gender)[ 	]*:[ 	]*(male|female|m|f)\b/im, value => /^m/i.test(value)?'male':'female');
+    // TD3 MRZ 2-line fallback
+    const mrzLines = header.split(/\r?\n/).map((l) => l.replace(/\s+/g, '').toUpperCase());
+    const l1 = mrzLines.find((l) => /^P<[A-Z<]{3}[A-Z<]{10,}/.test(l) && l.length >= 36);
+    const l2 = mrzLines.find((l) => /^[A-Z0-9<]{9}\d[A-Z<]{3}\d{6}\d[MF<]\d{6}\d/.test(l) && l.length >= 36);
+    if (l1 && !observed.some((f) => f.key === 'surname')) {
+      const [sn, gn] = l1.slice(5).split('<<');
+      const surname = (sn ?? '').replace(/<+/g, ' ').trim();
+      const given = (gn ?? '').replace(/<+/g, ' ').trim();
+      if (surname) observed.push({ key: 'surname', original: l1, value: surname });
+      if (given && !observed.some((f) => f.key === 'names_denoted_by_initials'))
+        observed.push({ key: 'names_denoted_by_initials', original: l1, value: given });
+    }
+    if (l2) {
+      const pNo = l2.slice(0, 9).replace(/</g, '');
+      if (pNo && !observed.some((f) => f.key === 'passport_number'))
+        observed.push({ key: 'passport_number', original: l2, value: pNo });
+      const yy = Number(l2.slice(13, 15));
+      const fullYear = yy > (new Date().getUTCFullYear() % 100) + 1 ? 1900 + yy : 2000 + yy;
+      const dob = `${fullYear}-${l2.slice(15, 17)}-${l2.slice(17, 19)}`;
+      if (!observed.some((f) => f.key === 'date_of_birth') && Number.isFinite(Date.parse(dob)))
+        observed.push({ key: 'date_of_birth', original: l2.slice(13, 19), value: dob });
+      const sexChar = l2[20];
+      if (!observed.some((f) => f.key === 'gender') && (sexChar === 'M' || sexChar === 'F'))
+        observed.push({ key: 'gender', original: sexChar, value: sexChar === 'M' ? 'male' : 'female' });
+      const expYy = Number(l2.slice(21, 23));
+      const expIso = `${2000 + expYy}-${l2.slice(23, 25)}-${l2.slice(25, 27)}`;
+      if (!observed.some((f) => f.key === 'passport_expiry_date') && Number.isFinite(Date.parse(expIso)))
+        observed.push({ key: 'passport_expiry_date', original: l2.slice(21, 27), value: expIso });
+    }
   }
   if (type === 'nic_front' || type === 'nic_back') {
     capture(
@@ -151,8 +204,72 @@ export function recognizedLabels(type: string, header: string): ObservedValue[] 
       /^\s*(?:swift(?:\/bic)?|bic)(?: code)?\s*:\s*([a-z]{6}[a-z0-9]{2}(?:[a-z0-9]{3})?)\b/imu,
       (value) => value.toUpperCase(),
     );
-    capture('statement_start_date', /^\s*statement start date\s*:\s*([0-9./-]+)\s*$/imu, date);
-    capture('statement_end_date', /^\s*statement end date\s*:\s*([0-9./-]+)\s*$/imu, date);
+    capture('statement_start_date', /^\s*statement start date\s*:\s*([0-9A-Za-z ./-]+)\s*$/imu, date);
+    capture('statement_end_date', /^\s*statement end date\s*:\s*([0-9A-Za-z ./-]+)\s*$/imu, date);
+    // Sri Lankan bank issuer recognition
+    if (!observed.some((f) => f.key === 'bank_name')) {
+      const bankMatchers: Array<[RegExp, string]> = [
+        [/\bCommercial\s+Bank(?:\s+of\s+Ceylon)?\b/i, 'Commercial Bank of Ceylon'],
+        [/(?<!Commercial\s+)\bBank\s+of\s+Ceylon\b|\bBOC\b/i, 'Bank of Ceylon'],
+        [/\bSampath\s+Bank\b/i, 'Sampath Bank'],
+        [/\bHatton\s+National\s+Bank\b|\bHNB\b/i, 'Hatton National Bank'],
+        [/\bPeople['’]?s\s+Bank\b/i, "People's Bank"],
+        [/\bNational\s+Savings\s+Bank\b|\bNSB\b/i, 'National Savings Bank'],
+        [/\bNational\s+Development\s+Bank\b|\bNDB\s+Bank\b/i, 'NDB Bank'],
+        [/\bSeylan\s+Bank\b/i, 'Seylan Bank'],
+        [/\bDFCC\s+Bank\b/i, 'DFCC Bank'],
+        [/\bNations\s+Trust\s+Bank\b|\bNTB\b/i, 'Nations Trust Bank'],
+        [/\bPan\s+Asia\s+Bank\b/i, 'Pan Asia Bank'],
+        [/\bUnion\s+Bank(?:\s+of\s+Colombo)?\b/i, 'Union Bank of Colombo'],
+        [/\bCargills\s+Bank\b/i, 'Cargills Bank'],
+        [/\bAmana\s+Bank\b/i, 'Amana Bank'],
+        [/\bStandard\s+Chartered\b/i, 'Standard Chartered Bank'],
+        [/\bHSBC\b/i, 'HSBC'],
+      ];
+      for (const [re, name] of bankMatchers) {
+        const hit = re.exec(header);
+        if (hit) {
+          observed.push({ key: 'bank_name', original: hit[0], value: name });
+          break;
+        }
+      }
+    }
+  }
+  if (['address_proof', 'proof_of_address', 'utility_bill', 'tin_evidence'].includes(type)) {
+    const issuers: Array<[RegExp, string]> = [
+      [/\bCeylon\s+Electricity\s+Board\b|\bCEB\b/i, 'Ceylon Electricity Board'],
+      [/\bLanka\s+Electricity\s+Company\b|\bLECO\b/i, 'Lanka Electricity Company'],
+      [/\bNational\s+Water\s+Supply\b|\bNWSDB\b|\bWater\s+Board\b/i, 'National Water Supply & Drainage Board'],
+      [/\bSri\s+Lanka\s+Telecom\b|\bSLT[\s-]*Mobitel\b/i, 'SLT-Mobitel'],
+      [/\bDialog\s+Axiata\b/i, 'Dialog Axiata'],
+      [/\bInland\s+Revenue\s+Department\b|\bIRD\b/i, 'Inland Revenue Department'],
+    ];
+    for (const [re, name] of issuers) {
+      const hit = re.exec(header);
+      if (hit) {
+        observed.push({ key: 'issuer', original: hit[0], value: name });
+        break;
+      }
+    }
+    const addrLabel = /^[ \t]*(?:service |premises |billing |residential |mailing |registered |customer )?address[ \t]*:?[ \t]*([^\r\n]*)/im.exec(header);
+    if (addrLabel) {
+      const rest = header.slice(addrLabel.index + addrLabel[0].length).trimStart().split(/\r?\n/).slice(0, 3);
+      const parts: string[] = [];
+      if (addrLabel[1].trim()) parts.push(addrLabel[1].trim());
+      for (const row of rest) {
+        const line = row.trim();
+        if (!line || /[:]|^(?:account|bill|invoice|date|amount|total|due|balance|meter|reading|nic|tin)\b/i.test(line)) break;
+        if (line.length > 90) break;
+        parts.push(line);
+      }
+      const joined = parts.map((p) => p.replace(/,\s*$/, '')).join(', ');
+      if (joined.length >= 8 && joined.length <= 180) {
+        const targetKey = type === 'tin_evidence' ? 'tax_registered_address' : 'residential_address_line1';
+        observed.push({ key: targetKey, original: parts.join('\n'), value: joined });
+        const postal = /\b(\d{5})\b/.exec(joined)?.[1];
+        if (postal && type !== 'tin_evidence') observed.push({ key: 'residential_postal_code', original: postal, value: postal });
+      }
+    }
   }
   return observed;
 }

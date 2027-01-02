@@ -12,7 +12,11 @@ import { normalizeFieldByType, parseSriLankanNic } from './field-normalizer';
 import { GroqVisionExtractionProvider } from './groq-vision-provider';
 import type { OcrProvider } from './ocr-provider';
 import { extractNativePdfText } from './pdf-text-extractor';
-import { resolveFieldSpecsForDocument } from './schemas/document-schemas';
+import {
+  findFieldSpecAcrossDocuments,
+  resolveFieldSpecsForDocument,
+  type ExtractionFieldSpec,
+} from './schemas/document-schemas';
 import { extractStructuredFieldsFromText } from './structured-text-extractor';
 import { getSharedTesseractProvider } from './tesseract-provider';
 import {
@@ -240,10 +244,11 @@ export class ExtractionOrchestrator {
     } else {
       // Branch B: Image document -> safe preprocessing -> parallel OCR + independent Vision
       const variants = await prepareImageForExtraction(input.fileBuffer, {
-        includeThresholdVariant: config.includeThresholdVariant,
+        includeThresholdVariant: true,
       });
       const colorVariant = variants.find((v) => v.variant === 'oriented_color') ?? variants[0];
       const ocrVariant = variants.find((v) => v.variant === 'grayscale_normalized') ?? variants[0];
+      const thresholdVariant = variants.find((v) => v.variant === 'high_contrast_threshold') ?? null;
       transformations = ocrVariant.transformations;
 
       await this.jobService.updateMilestone(input.jobId, 'reading_document_text');
@@ -273,19 +278,61 @@ export class ExtractionOrchestrator {
         }),
       ]);
 
+      let primaryOcr: OcrPageResult | null = null;
       if (ocrOutcome.status === 'fulfilled') {
-        ocrResults.push(ocrOutcome.value);
+        primaryOcr = ocrOutcome.value;
+        ocrResults.push(primaryOcr);
         methodsExecuted.add('tesseract_ocr');
-        warnings.push(...ocrOutcome.value.warnings);
-        if (ocrOutcome.value.text.trim()) {
-          textPagesForExtraction.push({
-            pageNumber: 1,
-            text: ocrOutcome.value.text,
-            origin: 'ocr',
-          });
-        }
+        warnings.push(...primaryOcr.warnings);
       } else {
         warnings.push('OCR could not read text from this image.');
+      }
+
+      // Adaptive high-contrast threshold OCR fallback when initial pass is empty or low confidence
+      const needsThresholdFallback =
+        Boolean(thresholdVariant && ocrProvider.isAvailable()) &&
+        (!primaryOcr ||
+          primaryOcr.text.trim().length < 24 ||
+          (typeof primaryOcr.reportedConfidence === 'number' && primaryOcr.reportedConfidence < 65));
+      if (needsThresholdFallback && thresholdVariant) {
+        try {
+          const fallbackOcr = await ocrProvider.recognizePage({
+            imageBuffer: thresholdVariant.buffer,
+            pageNumber: 1,
+            languages: targetLangs,
+            preprocessingVariant: thresholdVariant.variant,
+            preprocessingVersion: thresholdVariant.preprocessingVersion,
+            psm: config.psm,
+            timeoutMs: policy.ocrTimeoutMs,
+            imageWidthPx: thresholdVariant.widthPx,
+            imageHeightPx: thresholdVariant.heightPx,
+          });
+          const fallbackConf = fallbackOcr.reportedConfidence ?? 0;
+          const primaryConf = primaryOcr?.reportedConfidence ?? 0;
+          const useFallback =
+            !primaryOcr ||
+            primaryOcr.text.trim().length < 24 ||
+            (fallbackOcr.text.trim().length > primaryOcr.text.trim().length * 1.15 && fallbackConf >= primaryConf - 8) ||
+            fallbackConf > primaryConf + 5;
+          if (useFallback && fallbackOcr.text.trim()) {
+            ocrResults.length = 0;
+            ocrResults.push(fallbackOcr);
+            methodsExecuted.add('tesseract_ocr');
+            transformations = thresholdVariant.transformations;
+            primaryOcr = fallbackOcr;
+            warnings.push('Applied high-contrast threshold OCR pass to improve legibility.');
+          }
+        } catch {
+          warnings.push('High-contrast OCR retry could not complete; kept initial OCR reading.');
+        }
+      }
+
+      if (primaryOcr && primaryOcr.text.trim()) {
+        textPagesForExtraction.push({
+          pageNumber: 1,
+          text: primaryOcr.text,
+          origin: 'ocr',
+        });
       }
 
       if (visionOutcome.status === 'fulfilled') {
@@ -296,7 +343,9 @@ export class ExtractionOrchestrator {
           methodsExecuted.add('groq_vision');
           warnings.push(...vr.output.warnings);
           for (const vf of vr.output.fields) {
-            const spec = specs.find((s) => s.fieldKey === vf.fieldKey);
+            const spec =
+              specs.find((s) => s.fieldKey === vf.fieldKey) ??
+              findFieldSpecAcrossDocuments(vf.fieldKey);
             if (!spec) continue;
             const norm = normalizeFieldByType(spec.dataType, vf.value);
             candidates.push({
@@ -382,7 +431,9 @@ export class ExtractionOrchestrator {
           const sourceTexts = grp.pages.map((p) => p.text);
 
           for (const f of res.output.fields) {
-            const spec = specs.find((s) => s.fieldKey === f.fieldKey);
+            const spec =
+              specs.find((s) => s.fieldKey === f.fieldKey) ??
+              findFieldSpecAcrossDocuments(f.fieldKey);
             if (!spec) continue;
             const norm = normalizeFieldByType(spec.dataType, f.value);
             const ocrPageRef = grp.origin === 'ocr' ? ocrResults.find((o) => o.pageNumber === (f.sourcePage ?? 1)) : undefined;
@@ -431,11 +482,11 @@ export class ExtractionOrchestrator {
       }
     }
 
-    // Step 11: Deterministic Sri Lankan NIC DOB derivation kept SEPARATE from directly extracted DOB
+    // Step 11: Deterministic Sri Lankan NIC DOB & gender derivation kept SEPARATE from directly extracted values
     const nicCandidate = candidates.find(
       (c) => c.fieldKey === 'nicNumber' && c.validationStatus === 'valid' && c.normalizedValue,
     );
-    if (nicCandidate && nicCandidate.normalizedValue && input.documentType === 'nic_front') {
+    if (nicCandidate && nicCandidate.normalizedValue) {
       const parsedNic = parseSriLankanNic(nicCandidate.normalizedValue);
       if (parsedNic.validFormat && parsedNic.derivedDateOfBirth) {
         candidates.push({
@@ -464,15 +515,53 @@ export class ExtractionOrchestrator {
           createdAt: nowIso,
         });
       }
+      if (parsedNic.validFormat && parsedNic.derivedGender) {
+        candidates.push({
+          candidateId: crypto.randomUUID(),
+          documentId: input.documentId,
+          documentVersion: input.documentVersion,
+          applicationId: input.applicationId,
+          extractionJobId: input.jobId,
+          fieldKey: 'gender',
+          rawValue: parsedNic.derivedGender === 'female' ? 'Female' : 'Male',
+          normalizedValue: parsedNic.derivedGender === 'female' ? 'Female' : 'Male',
+          sourceMethod: 'nic_derivation',
+          dependencyGroup: 'derived_nic_number',
+          derivedFromCandidateId: nicCandidate.candidateId,
+          sourcePage: nicCandidate.sourcePage,
+          sourceRegion: null,
+          supportingText: `Derived via rule ${parsedNic.ruleVersion} from NIC encoded day-of-year`,
+          engineIdentifier: parsedNic.ruleVersion,
+          modelIdentifier: null,
+          promptVersion: null,
+          preprocessingVersion: null,
+          reportedConfidence: null,
+          confidenceType: 'deterministic_rule',
+          validationStatus: 'valid',
+          uncertaintyReasons: parsedNic.warnings,
+          createdAt: nowIso,
+        });
+      }
     }
 
-    // Step 12–15: Deterministic hybrid candidate fusion
+    // Step 12–15: Deterministic hybrid candidate fusion (include extra cross-category specs found in candidates)
     await this.jobService.updateMilestone(input.jobId, 'comparing_results');
     const confirmedMap =
       input.existingConfirmedFields ??
       (await this.repo.getConfirmedFieldsMap(input.applicationId));
 
-    const fusedFields: FieldFusionResult[] = specs.map((spec) => {
+    const allSpecs: ExtractionFieldSpec[] = [...specs];
+    const seenKeys = new Set(specs.map((s) => s.fieldKey));
+    for (const c of candidates) {
+      if (seenKeys.has(c.fieldKey)) continue;
+      const extraSpec = findFieldSpecAcrossDocuments(c.fieldKey);
+      if (extraSpec) {
+        seenKeys.add(c.fieldKey);
+        allSpecs.push({ ...extraSpec, fieldKey: c.fieldKey, critical: false });
+      }
+    }
+
+    const fusedFields: FieldFusionResult[] = allSpecs.map((spec) => {
       const fieldCandidates = candidates.filter((c) => c.fieldKey === spec.fieldKey);
       return fuseFieldCandidates({
         fieldKey: spec.fieldKey,

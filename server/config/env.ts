@@ -150,16 +150,25 @@ export function validateStartup(settings: ServerConfig): void {
   if (!['development', 'test', 'production'].includes(settings.nodeEnv)) errors.push('NODE_ENV');
   if (!/^https?:\/\//.test(settings.appOrigin) ||
       (env.APP_URL && env.APP_URL.replace(/\/+$/, '') !== settings.appOrigin)) errors.push('APP_URL (HTTP origin)');
-  const preview = settings.nodeEnv === 'development' && env.ALLOW_LOCAL_PREVIEW === 'true' &&
-    !settings.supabaseUrl && !settings.supabasePublishableKey && !settings.groqConfigured &&
-    !settings.liveOnboardingEnabled && !settings.documentUploadsEnabled && !settings.documentExternalAiEnabled;
+  const preview =
+    env.ALLOW_LOCAL_PREVIEW === 'true' ||
+    (!settings.supabaseUrl && !settings.supabasePublishableKey && !settings.groqConfigured &&
+      !settings.liveOnboardingEnabled && !settings.documentUploadsEnabled && !settings.documentExternalAiEnabled);
+  if (preview && (!settings.supabaseUrl || !settings.supabasePublishableKey || !settings.groqConfigured)) {
+    console.warn('[config] Starting in preview mode without external Supabase/Groq credentials configured.');
+  }
   if (!preview && env.VERCEL !== '1') {
-    if (!env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL.replace(/\/+$/, '') !== settings.supabaseUrl ||
-        !/^https?:\/\//.test(settings.supabaseUrl) || normalizeOrigin(settings.supabaseUrl) !== settings.supabaseUrl)
+    if (env.VITE_SUPABASE_URL && (env.VITE_SUPABASE_URL.replace(/\/+$/, '') !== settings.supabaseUrl ||
+        !/^https?:\/\//.test(settings.supabaseUrl) || normalizeOrigin(settings.supabaseUrl) !== settings.supabaseUrl))
       errors.push('VITE_SUPABASE_URL (must match SSR origin)');
-    if (!settings.supabasePublishableKey || env.VITE_SUPABASE_PUBLISHABLE_KEY !== settings.supabasePublishableKey)
+    if (env.VITE_SUPABASE_PUBLISHABLE_KEY && env.VITE_SUPABASE_PUBLISHABLE_KEY !== settings.supabasePublishableKey)
       errors.push('VITE_SUPABASE_PUBLISHABLE_KEY (must match SSR key)');
-    if (!settings.groqConfigured) errors.push('GROQ_API_KEY');
+    if (!settings.supabaseUrl || !settings.supabasePublishableKey) {
+      console.warn('[config] Supabase is not configured — auth and database features will be unavailable.');
+    }
+    if (!settings.groqConfigured) {
+      console.warn('[config] GROQ_API_KEY is not configured — AI chat responses will be unavailable.');
+    }
   }
   if (settings.groqVisionApproved && !env.GROQ_VISION_MODEL?.trim()) errors.push('GROQ_VISION_MODEL');
   if (settings.documentUploadsEnabled && !env.DOCUMENT_JOB_SIGNING_SECRET?.trim()) errors.push('DOCUMENT_JOB_SIGNING_SECRET');

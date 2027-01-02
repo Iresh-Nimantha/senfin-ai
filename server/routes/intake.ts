@@ -6,6 +6,7 @@ import { extractStructuredFieldsFromText } from '../extraction/structured-text-e
 import { loadExtractionPolicyConfig } from '../extraction/extraction-policy';
 import { groundedSuggestions } from '../../src/lib/documents/scan';
 import { bankHeader } from '../../src/lib/documents/observed-fields';
+import { normalizeCanonicalDocumentType } from '../extraction/schemas/document-schemas';
 
 import type {Express} from 'express';
 import {handleDraft} from './draft-store';
@@ -83,16 +84,20 @@ export function registerIntake(app: Express) {
       }
       const evidence = pages.map(page => ({...page,text:applicantText(bankHeader(page.text,
         type.startsWith('bank_') ? page.pageNumber : 1))}));
-      const documentType = type.startsWith('bank_') ? 'bank_proof' : type;
+      const documentType = normalizeCanonicalDocumentType(type);
       const result = await extractStructuredFieldsFromText({documentType, pages: evidence});
-      if (result.status !== 'executed_groq' || result.output?.documentType !== documentType)
-        return void res.sendStatus(503);
+      const returnedCanonical = result.output ? normalizeCanonicalDocumentType(result.output.documentType) : null;
+      if (result.status !== 'executed_groq' || !result.output || (returnedCanonical && returnedCanonical !== documentType))
+        return void res.status(503).json({ error: 'Structured AI analysis is unavailable for this document.' });
       const suggestions = groundedSuggestions(type, evidence, result.output.fields);
       if (documentId) for (const item of Object.values(suggestions)) item.documentId = documentId;
       const checked = draftSchema.parse(suggestions);
       return void res.json({ suggestions:checked, evidence:registrationEvidence(checked,documentId ?? null) });
     } catch (error) {
-      return void res.sendStatus(error instanceof AuthorizationError ? error.statusCode : 503);
+      if (error instanceof AuthorizationError) {
+        return void res.status(error.statusCode).json({ error: error.message });
+      }
+      return void res.status(503).json({ error: 'Unable to complete AI document analysis right now.' });
     }
   });
   app.get('/api/intake',handleDraft);

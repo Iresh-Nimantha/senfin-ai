@@ -6,6 +6,7 @@ export interface NicParseResult {
   rawValue: string;
   normalizedValue: string | null;
   derivedDateOfBirth: string | null;
+  derivedGender: 'male' | 'female' | null;
   encodedDayOfYear: number | null;
   ruleVersion: string;
   warnings: string[];
@@ -33,6 +34,7 @@ export function parseSriLankanNic(raw: string | null | undefined): NicParseResul
       rawValue: original,
       normalizedValue: null,
       derivedDateOfBirth: null,
+      derivedGender: null,
       encodedDayOfYear: null,
       ruleVersion: NIC_RULES_VERSION,
       warnings: ['NIC value is empty.'],
@@ -58,6 +60,7 @@ export function parseSriLankanNic(raw: string | null | undefined): NicParseResul
       rawValue: original,
       normalizedValue: null,
       derivedDateOfBirth: null,
+      derivedGender: null,
       encodedDayOfYear: null,
       ruleVersion: NIC_RULES_VERSION,
       warnings: ['NIC does not match supported Sri Lankan old (9 digits + V/X) or new (12 digits) format.'],
@@ -73,6 +76,7 @@ export function parseSriLankanNic(raw: string | null | undefined): NicParseResul
       rawValue: original,
       normalizedValue: compact,
       derivedDateOfBirth: null,
+      derivedGender: null,
       encodedDayOfYear: dayCode,
       ruleVersion: NIC_RULES_VERSION,
       warnings,
@@ -88,6 +92,7 @@ export function parseSriLankanNic(raw: string | null | undefined): NicParseResul
       rawValue: original,
       normalizedValue: compact,
       derivedDateOfBirth: null,
+      derivedGender: null,
       encodedDayOfYear: dayCode,
       ruleVersion: NIC_RULES_VERSION,
       warnings: [`Encoded day-of-year (${dayCode}) is invalid.`],
@@ -120,6 +125,7 @@ export function parseSriLankanNic(raw: string | null | undefined): NicParseResul
     rawValue: original,
     normalizedValue: compact,
     derivedDateOfBirth: derivedDob,
+    derivedGender: dayCode > 500 ? 'female' : 'male',
     encodedDayOfYear: dayCode,
     ruleVersion: NIC_RULES_VERSION,
     warnings,
@@ -226,6 +232,52 @@ export function normalizeDate(raw: string | null | undefined): NormalizedFieldRe
       };
     }
     return { normalizedValue: null, validationStatus: 'invalid', uncertaintyReasons: ['invalid_calendar_date'] };
+  }
+
+  // Month-name formats: "15 May 1992", "15th May 1992", "15-MAY-1992", "15/May/92", "May 15, 1992", "1992 May 15"
+  const monthNames: Record<string, number> = {
+    jan: 1, january: 1,
+    feb: 2, february: 2,
+    mar: 3, march: 3,
+    apr: 4, april: 4,
+    may: 5,
+    jun: 6, june: 6,
+    jul: 7, july: 7,
+    aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10,
+    nov: 11, november: 11,
+    dec: 12, december: 12,
+  };
+  const expandTwoDigitYear = (rawYear: string): number => {
+    const n = Number(rawYear);
+    if (rawYear.length === 4) return n;
+    const currentTwoDigit = new Date().getUTCFullYear() % 100;
+    return n <= currentTwoDigit + 10 ? 2000 + n : 1900 + n;
+  };
+  const formatIso = (y: number, m: number, d: number): NormalizedFieldResult =>
+    isValidCalendarDate(y, m, d)
+      ? {
+          normalizedValue: `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+          validationStatus: 'valid',
+          uncertaintyReasons: [],
+        }
+      : { normalizedValue: null, validationStatus: 'invalid', uncertaintyReasons: ['invalid_calendar_date'] };
+
+  const dMonY = cleaned.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.,]+([A-Za-z]{3,9})\.?[\s\-\/.,]+(\d{2}|\d{4})$/i);
+  if (dMonY) {
+    const m = monthNames[dMonY[2].toLowerCase()];
+    if (m) return formatIso(expandTwoDigitYear(dMonY[3]), m, Number(dMonY[1]));
+  }
+  const monDY = cleaned.match(/^([A-Za-z]{3,9})\.?[\s\-\/.,]+(\d{1,2})(?:st|nd|rd|th)?,?[\s\-\/.,]+(\d{2}|\d{4})$/i);
+  if (monDY) {
+    const m = monthNames[monDY[1].toLowerCase()];
+    if (m) return formatIso(expandTwoDigitYear(monDY[3]), m, Number(monDY[2]));
+  }
+  const yMonD = cleaned.match(/^(\d{4})[\s\-\/.,]+([A-Za-z]{3,9})\.?[\s\-\/.,]+(\d{1,2})(?:st|nd|rd|th)?$/i);
+  if (yMonD) {
+    const m = monthNames[yMonD[2].toLowerCase()];
+    if (m) return formatIso(Number(yMonD[1]), m, Number(yMonD[3]));
   }
 
   return {

@@ -50,7 +50,7 @@ async function callGroqJsonCompletion(params: {
         model: params.model,
         ...(/^openai\/gpt-oss-(20|120)b$/.test(params.model) ? { reasoning_effort: 'low' } : {}),
         temperature: 0,
-        max_tokens: 1400,
+        max_tokens: 2400,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: params.system },
@@ -248,15 +248,19 @@ export async function extractStructuredFieldsFromText(params: {
     }
   }
 
+  const fallback = runDeterministicTextExtraction({
+    documentType: params.documentType,
+    pages: nonEmptyPages,
+  });
   return {
-    status: 'failed',
-    output: null,
-    modelIdentifier: model,
+    status: 'executed_deterministic_fallback',
+    output: fallback,
+    modelIdentifier: 'deterministic_label_extractor_v1',
     promptVersion: EXTRACTION_PROMPT_VERSION,
     externalAiUsed: true,
     repairedAttemptUsed: true,
     warnings: [
-      `Model output failed schema validation after bounded repair (${parsedFirst.errors.slice(0, 3).join('; ')}).`,
+      `Model output failed schema validation after bounded repair (${parsedFirst.errors.slice(0, 3).join('; ')}); fell back to local deterministic extractor.`,
     ],
   };
 }

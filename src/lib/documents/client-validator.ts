@@ -31,6 +31,7 @@ export interface PreliminaryValidationResult {
   heightPx: number | null;
   orientation: 'landscape' | 'portrait' | 'square' | null;
   blurHint: 'ok' | 'possible_blur' | 'not_measured';
+  glareHint?: 'ok' | 'possible_glare' | 'too_dark' | 'not_measured';
 }
 
 export const DOCUMENT_CAMERA_GUIDANCE: Readonly<
@@ -175,6 +176,7 @@ export async function runClientPreliminaryValidation(
   let heightPx: number | null = null;
   let orientation: PreliminaryValidationResult['orientation'] = null;
   let blurHint: PreliminaryValidationResult['blurHint'] = 'not_measured';
+  let glareHint: NonNullable<PreliminaryValidationResult['glareHint']> = 'not_measured';
 
   if (file.type.startsWith('image/')) {
     try {
@@ -208,8 +210,24 @@ export async function runClientPreliminaryValidation(
         ctx.drawImage(img, 0, 0, cw, ch);
         const pixels = ctx.getImageData(0, 0, cw, ch).data;
         const gray = new Float32Array(cw * ch);
+        let sumLum = 0;
+        let clippedBright = 0;
         for (let i = 0; i < cw * ch; i += 1) {
-          gray[i] = 0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2];
+          const lum = 0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2];
+          gray[i] = lum;
+          sumLum += lum;
+          if (lum >= 250) clippedBright += 1;
+        }
+        const avgLum = cw * ch ? sumLum / (cw * ch) : 128;
+        const brightRatio = cw * ch ? clippedBright / (cw * ch) : 0;
+        if (avgLum < 52) {
+          glareHint = 'too_dark';
+          warnings.push('Image looks dark; retake in brighter, even light.');
+        } else if (brightRatio > 0.22 && avgLum > 195) {
+          glareHint = 'possible_glare';
+          warnings.push('Noticeable glare detected; tilt slightly away from flash or ceiling light.');
+        } else {
+          glareHint = 'ok';
         }
         let sum = 0;
         let sumSq = 0;
@@ -227,7 +245,7 @@ export async function runClientPreliminaryValidation(
         const variance = count ? Math.max(0, sumSq / count - mean * mean) : 0;
         blurHint = variance < 30 ? 'possible_blur' : 'ok';
         if (blurHint === 'possible_blur') {
-          warnings.push('Photo may appear slightly blurry; server will verify after upload.');
+          warnings.push('Photo may appear slightly blurry; hold steady for sharper text.');
         }
       }
     } catch {
@@ -243,6 +261,7 @@ export async function runClientPreliminaryValidation(
     heightPx,
     orientation,
     blurHint,
+    glareHint,
   };
 }
 

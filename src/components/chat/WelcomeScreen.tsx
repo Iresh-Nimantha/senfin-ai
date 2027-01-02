@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { ArrowUpRight, FileText, ChartNoAxesCombined, ClipboardList, Landmark } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { SenfinMark } from '@/src/components/brand/SenfinMark';
 import type { ContextualSuggestion } from '@/src/lib/auth/types';
 import type { SupportedLocale, UiDictionary } from '@/src/lib/i18n/dictionaries';
@@ -54,10 +54,10 @@ export function WelcomeScreen({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className="senfin-home mx-auto flex w-full max-w-[780px] flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6"
+      className="mx-auto flex w-full max-w-[720px] flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6"
     >
       <div className="flex flex-col items-center">
-        <SenfinMark className="h-14 w-14 rounded-2xl" />
+        <SenfinMark className="h-10 w-10 rounded-xl" />
         <p className="mt-3 text-lg font-semibold tracking-tight text-foreground">
           senfin<span className="text-primary">.</span>
         </p>
@@ -89,7 +89,7 @@ export function WelcomeScreen({
             onClick={() => onSelectPrompt(item.prompt)}
             className="group flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-border bg-surface/60 px-4 py-3 text-left text-[13.5px] font-medium text-foreground transition-colors duration-150 hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
           >
-            <span className="flex items-center gap-3 leading-snug">{[FileText,ChartNoAxesCombined,ClipboardList,Landmark].map((Icon,i)=>i===promptsToShow.indexOf(item)?<Icon key={i} className="size-5 shrink-0 text-primary" aria-hidden/>:null)}{item.title}</span>
+            <span className="leading-snug">{item.title}</span>
             <ArrowUpRight
               className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
               aria-hidden="true"
@@ -100,7 +100,7 @@ export function WelcomeScreen({
 
       {onResume && <button type="button" onClick={onResume}
         className="mt-4 min-h-11 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground focus-visible:ring-2">
-        {hasSavedDraft ? {en:'Continue your application',si:'ඔබේ අයදුම්පත දිගටම පුරවන්න',ta:'உங்கள் விண்ணப்பத்தைத் தொடரவும்'}[language] : {en:'Start my CDS application',si:'මගේ CDS අයදුම්පත ආරම්භ කරන්න',ta:'எனது CDS விண்ணப்பத்தைத் தொடங்கவும்'}[language]}
+        {hasSavedDraft ? 'Continue your application' : 'Start my CDS application'}
       </button>}
       {onLanguageChange && (
         <div
